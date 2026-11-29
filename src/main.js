@@ -62,24 +62,26 @@ window.addEventListener("touchstart", (e) => {
   if (e.touches.length === 3) PauseScene.toggle(game);
 });
 
-// pulsante START del BIONOMAD: premuto e lasciato = conferma (onStart() della scena),
-// tenuto premuto = pausa / riprendi. In pausa anche una pressione breve riprende.
-// luci dei tasti arcade: si accende il tasto di cui è il turno
-//   ACQUA / ARIA  durante la task di irrigazione / ventilazione
-//   START         solo quando serve per la task (la scena lo dice con startLit())
-//   nel tutorial  il tasto che la mano sta mostrando
+// pulsante START (PLAY) del BIONOMAD
+//   nei menu e nel tutorial  conferma (onStart() della scena)
+//   durante la partita       mette in pausa; dalla pausa si riprende o si ricomincia per il
+//                            giocatore successivo (le foglie scelgono, START conferma)
+//   tenuto premuto           pausa / riprendi, ovunque
+// Nel gameplay START non serve a nient'altro: le azioni partono da sole sui cerchi a terra.
+// luci dei tasti arcade:
+//   START         acceso nei menu, nel tutorial e in pausa (lì serve), spento in partita
+//   ACQUA / ARIA  solo durante la task di irrigazione / ventilazione
+const MENU_SCENES = new Set(["MenuScene", "TutorialScene", "SetupScene", "CreditsScene", "EndScene"]);
+const topScene = (sm) => sm.getScenes(true).filter((sc) => !["BootScene", "PreloadScene"].includes(sc.scene.key)).pop();
 function lampsFor(sm) {
-  const top = sm.getScenes(true).filter((sc) => !["BootScene", "PreloadScene"].includes(sc.scene.key)).pop();
+  const top = topScene(sm);
   if (!top) return "";
-  // tutorial: si accende il tasto che la mano sta mostrando (ACQUA, START, ARIA)
-  if (top.scene.key === "TutorialScene") return top.lampNow ?? "";
-  // task dello zaino: il tasto da premere
+  if (top.scene.key === "PauseScene") return "S";
+  if (MENU_SCENES.has(top.scene.key)) return top.lampNow ?? "S";
   const goal = top.bio?.open && !top.bio.done ? top.bio.step?.goal : null;
   if (goal === "water") return "I";
   if (goal === "air") return "A";
-  if (goal) return "";
-  // START solo quando serve per la task (posare, prendere, parlare, dormire, riprovare)
-  return top.startLit && top.startLit() ? "S" : "";
+  return "";
 }
 
 game.events.on("poststep", () => {
@@ -87,7 +89,10 @@ game.events.on("poststep", () => {
   PlantSensors.lamps(lampsFor(sm));
   if (PlantSensors.takePause()) return PauseScene.toggle(game);
   if (!PlantSensors.takeStart()) return;
-  if (sm.isActive("PauseScene")) return PauseScene.toggle(game);
-  const top = sm.getScenes(true).filter((sc) => !["BootScene", "PreloadScene"].includes(sc.scene.key)).pop();
-  top?.onStart?.();
+  // in pausa START conferma la voce scelta (riprendi / ricomincia)
+  if (sm.isActive("PauseScene")) return sm.getScene("PauseScene").onStart();
+  const top = topScene(sm);
+  if (!top) return;
+  if (MENU_SCENES.has(top.scene.key)) top.onStart?.();
+  else PauseScene.toggle(game);
 });

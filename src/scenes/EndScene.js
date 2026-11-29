@@ -102,11 +102,11 @@ export class EndScene extends Phaser.Scene {
     button(this, x + 368, y + 392, 224, 68, "MENU", () => goTo(this, "MenuScene"), { size: 22 });
     this.input.keyboard.on("keydown-ENTER", () => goTo(this, "SetupScene"));
     this.input.keyboard.on("keydown-ESC", () => goTo(this, "MenuScene"));
-    // START = rigioca (onStart)
+    // START = nuovo giocatore: si torna al menu
     win ? Sfx.win() : Sfx.gameOver();
   }
 
   onStart() {
-    goTo(this, "SetupScene");
+    goTo(this, "MenuScene");
   }
 }

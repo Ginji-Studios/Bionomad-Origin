@@ -1274,7 +1274,7 @@ const CTRL_ROW = [
   { id: "light", label: "LUCE", x: 700, y: 380, glow: 0x7d909f, cap: "Ruota la manopola per regolare la lampada: la pianta non vuole né troppa né troppo poca luce." },
   { id: "water", label: "ACQUA", x: 810, y: 380, glow: 0x3f8fe0, cap: "Quando la terra è secca premi una volta: parte l'irrigazione. Premere ancora allaga il vaso." },
   // PLAY al centro, come sul dispositivo vero; ARIA subito dopo
-  { id: "play", label: "PLAY", x: 920, y: 380, glow: 0x4cbf72, cap: "Avvia la partita e conferma le scelte. Tienilo premuto per mettere in pausa." },
+  { id: "play", label: "PLAY", x: 920, y: 380, glow: 0x4cbf72, cap: "Nei menu conferma le scelte. In partita mette in pausa: da lì riprendi o ricominci per il prossimo." },
   { id: "air", label: "ARIA", x: 1030, y: 380, glow: 0x8c9893, cap: "Premi una volta per accendere la ventola: entra aria pulita e la pianta torna a respirare." },
   { id: "temp", label: "TEMP", x: 1150, y: 380, glow: 0x4e6878, cap: "Ruota verso il freddo o verso il caldo: la pianta sta bene tra 17 e 25 °C." }
 ];

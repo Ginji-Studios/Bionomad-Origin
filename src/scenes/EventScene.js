@@ -263,14 +263,18 @@ export class EventScene extends Phaser.Scene {
     x.lineBetween(W / 2 - 22, H / 2 - 74, W / 2 + 22, H / 2 - 30);
     x.lineBetween(W / 2 + 22, H / 2 - 74, W / 2 - 22, H / 2 - 30);
     const title = txt(this, W / 2, H / 2 + 36, "EVENTO FALLITO", { size: 40, weight: "700", color: "#262B2C", origin: 0.5 });
-    const hint = txt(this, W / 2, H / 2 + 96, "premi START per continuare", { size: 18, color: HEX.c3, origin: 0.5 });
+    const hint = txt(this, W / 2, H / 2 + 96, "si riparte tra un attimo…", { size: 18, color: HEX.c3, origin: 0.5 });
     c.add([dim, card, x, title, hint]);
     c.setAlpha(0);
     this.tweens.add({ targets: c, alpha: 1, duration: 220 });
     this.tweens.add({ targets: hint, alpha: 0.35, duration: 700, yoyo: true, repeat: -1, delay: 400 });
     this.failCard = c;
     this.failContinue = onContinue;
-    // dal PC: Invio, spazio o tocco sullo schermo
+    // si continua da soli dopo un attimo (START in partita mette solo in pausa);
+    // dal PC si può accelerare con Invio, spazio o un tocco
+    this.time.delayedCall(2600, () => {
+      if (this.failCard === c) this.continueFailed();
+    });
     this.time.delayedCall(400, () => {
       if (this.failCard !== c) return;
       const go = () => this.continueFailed();
@@ -292,21 +296,6 @@ export class EventScene extends Phaser.Scene {
     cb?.();
   }
 
-  // luce del tasto START: accesa solo quando premerlo serve (schermata di evento fallito,
-  // oppure vicino a un punto in cui c'è da interagire: appoggiare, prendere, parlare, uscire, dormire)
-  startLit() {
-    if (this.mode === "failed") return true;
-    const step = this.step;
-    if (this.mode !== "play" || !step || !this.near()) return false;
-    return ["place", "take", "talk", "sleep"].includes(step.type);
-  }
-
-  // tasto START del dispositivo: chiude la schermata di evento fallito,
-  // altrimenti fa da pulsante di interazione (●) quando è disponibile
-  onStart() {
-    if (this.mode === "failed") this.continueFailed();
-    else this.onAction();
-  }
 
   finishBio(success) {
     this.bio.close();
@@ -593,13 +582,12 @@ export class EventScene extends Phaser.Scene {
     } else if (this.mode === "play" && step) {
       const near = this.near();
       this.mark.setActive(near);
-      const needsButton = ["place", "take", "talk", "sleep"].includes(step.type);
-      this.pad.highlight(near && needsButton);
-      if (input.action) this.onAction();
-      // uscita: arrivati alla porta si esce da soli (porta che si apre, si attraversa, si richiude)
+      this.pad.highlight(false);
+      // niente conferme: arrivati sul cerchio l'azione parte da sola (prendere o posare lo zaino,
+      // parlare, addormentarsi, uscire dalla porta)
       if (near && step.type === "exit") this.walkOut();
       else if (near && REACH_TYPES.has(step.type)) this.completeStep({ quiet: true });
-      else if (near && step.type === "sleep" && input.holding) this.fallAsleep(step);
+      else if (near && ["place", "take", "talk", "sleep"].includes(step.type)) this.onAction();
       if (step.type === "emergency") this.updateEmergency(delta);
     }
 
