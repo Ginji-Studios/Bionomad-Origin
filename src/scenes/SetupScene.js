@@ -9,6 +9,8 @@ import { buildSkyline } from "../world/skyline.js";
 import { ensureMenuBg } from "./MenuScene.js";
 import { plantNav } from "../input/plantNav.js";
 import { brackets, button, C, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
+import { paperBox } from "../ui/hud25.js";
+import { drawBiodomLogo } from "../art/logoPath.js";
 
 // scelta in due passi, impaginata come il fascicolo BIONOMAD SYSTEM:
 // prima la città, poi l'operatore
@@ -18,6 +20,9 @@ const CODE = { reykjavik: "CT-01", milano: "CT-02", delhi: "CT-03" };
 const LEVEL = { reykjavik: 1, milano: 2, delhi: 3 };
 const AIR = { reykjavik: "BASSO", milano: "MEDIO", delhi: "ALTO" };
 const DIFF = { reykjavik: "FACILE", milano: "MEDIA", delhi: "DIFFICILE" };
+const NICE = { reykjavik: "Reykjavík", milano: "Milano", delhi: "New Delhi" };
+const NOTE = { reykjavik: "ARIA PULITA · CONSIGLIATA PER INIZIARE", milano: "ZONA ROSSA · ALLERTA LIV. 3", delhi: "EMERGENZA SANITARIA" };
+const DOT = { reykjavik: 0x5aa83a, milano: 0xd9a23a, delhi: 0xd8522f };
 const FOCUS = { reykjavik: 520, milano: 520, delhi: 520 };
 const CW = 384;
 const GAP = 24;
@@ -103,16 +108,36 @@ export class SetupScene extends Phaser.Scene {
     this._leaving = false;
     fadeIn(this, 300);
     setAmbient(null);
-    ensureMenuBg(this);
-    this.add.image(0, 0, "menu_bg").setOrigin(0);
-    this.add.rectangle(0, 0, VIEW.w, VIEW.h, C.c0, 0.55).setOrigin(0);
-    brackets(this);
+    this.add.image(0, 0, leavesBg(this)).setOrigin(0);
     this.city = this.registry.get("origin") ?? "milano";
-    this.op = this.registry.get("operator") ?? "a";
-    // pianta: le foglie scorrono le scelte; si conferma con il tasto START
+    this.op = "a";
     plantNav(this, { left: () => this.move(-1), right: () => this.move(1) });
     this.layer = this.add.container(0, 0);
-    this.next = button(this, VIEW.w - 300, 716, 260, 56, "AVANTI ▶", () => this.confirm(), { primary: true, size: 24 });
+    // intestazione: carta con ombra, titolo e logo biodom+ vero
+    const h = this.add.graphics();
+    paperBox(h, 40, 30, VIEW.w - 80, 60, { shadow: 5 });
+    txt(this, 66, 60, "Scegli la città", { size: 24, weight: "500", origin: [0, 0.5], color: "#1B1F1C" });
+    if (!this.textures.exists("setup_biodom")) {
+      const c = document.createElement("canvas");
+      c._noFilm = true;
+      c.width = 440;
+      c.height = 100;
+      drawBiodomLogo(c.getContext("2d"), 2, 4, 90, "#1B1F1C");
+      this.textures.addCanvas("setup_biodom", c);
+    }
+    this.add.image(VIEW.w - 66, 60, "setup_biodom").setOrigin(1, 0.5).setScale(0.36);
+    // piè di pagina: frecce per cambiare e AVANTI
+    const f = this.add.graphics();
+    f.fillStyle(0x1b201c, 1);
+    f.fillRoundedRect(VIEW.w / 2 - 110, 716, 220, 40, 3);
+    txt(this, VIEW.w / 2, 736, "← →   CAMBIA CITTÀ", { size: 13, color: "#D9DCD4", origin: 0.5 });
+    const nb = this.add.graphics();
+    nb.fillStyle(0x5aa83a, 1);
+    nb.fillRect(VIEW.w - 262, 712, 210, 56);
+    nb.fillStyle(0x0e120f, 1);
+    nb.fillRoundedRect(VIEW.w - 268, 706, 210, 56, 3);
+    txt(this, VIEW.w - 248, 734, "Avanti  →", { size: 20, weight: "500", origin: [0, 0.5], color: "#EEF0EA" });
+    this.add.zone(VIEW.w - 268, 706, 210, 56).setOrigin(0).setInteractive({ useHandCursor: true }).on("pointerup", () => this.confirm());
     const kb = this.input.keyboard;
     kb.on("keydown-LEFT", () => this.move(-1));
     kb.on("keydown-A", () => this.move(-1));
@@ -123,117 +148,84 @@ export class SetupScene extends Phaser.Scene {
     this.showCities();
   }
 
-
-
-  // ---- elementi del fascicolo
-
-  frame(x, y, w, h, { fill = 0.88, bright = false } = {}) {
-    const g = this.add.graphics();
-    if (fill) {
-      g.fillStyle(C.c0, fill);
-      g.fillRect(x, y, w, h);
-    }
-    g.lineStyle(bright ? 3 : 2, bright ? C.c4 : C.c3, 1);
-    g.strokeRect(x, y, w, h);
-    g.fillStyle(C.c4, 1);
-    // (angoli a quadratino rimossi: stile vettoriale pulito)
-    this.layer.add(g);
-    return g;
-  }
-
-  rows(x, y, w, list, sel) {
-    const g = this.add.graphics();
-    g.lineStyle(1, C.c3, 1);
-    list.forEach(([label, value], i) => {
-      const ry = y + i * 42;
-      g.strokeRect(x, ry, w, 42);
-      this.layer.add(txt(this, x + 12, ry + 10, label, { size: 18, color: HEX.c3 }));
-      if (typeof value === "number") {
-        // tacche di difficoltà
-        for (let k = 0; k < 3; k++) {
-          const bx = x + w - 12 - (3 - k) * 34;
-          if (k < value) {
-            g.fillStyle(sel ? C.c4 : C.c3, 1);
-            g.fillRect(bx, ry + 13, 28, 16);
-          } else g.strokeRect(bx + 0.5, ry + 13.5, 27, 15);
-        }
-      } else this.layer.add(txt(this, x + w - 12, ry + 10, value, { size: 18, origin: [1, 0], color: sel ? HEX.c4 : HEX.c3 }));
-    });
-    this.layer.add(g);
-  }
-
-  header(step, title) {
-    this.frame(40, 34, VIEW.w - 80, 56);
-    this.layer.add(txt(this, 60, 62, title, { size: 28, weight: "500", origin: [0, 0.5] }));
-    this.layer.add(this.add.image(VIEW.w - 60, 62, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
-  }
-
-  // barra in fondo alla scheda: piena quando è la scelta attuale
-  tag(x, y, sel, text) {
-    const g = this.add.graphics();
-    g.fillStyle(sel ? C.c4 : C.c0, sel ? 1 : 0.6);
-    g.fillRect(x + 16, y + CH - 56, CW - 32, 40);
-    g.lineStyle(1, sel ? C.c4 : C.c3, 1);
-    g.strokeRect(x + 16, y + CH - 56, CW - 32, 40);
-    this.layer.add(g);
-    this.layer.add(txt(this, x + CW / 2, y + CH - 36, text, { size: 20, origin: 0.5, color: sel ? HEX.c0 : HEX.c3 }));
-  }
-
-  hit(x, y, fn) {
-    const z = this.add.zone(x, y, CW, CH).setOrigin(0).setInteractive({ useHandCursor: true });
-    z.on("pointerup", fn);
-    this.layer.add(z);
-  }
-
-  // ---- passo 1: la città
-
+  // ---- la città: tre schede come nel mockup (la scelta si alza, ha l'ombra e l'etichetta verde)
   showCities() {
     this.step = "city";
     this.layer.removeAll(true);
     this.tweens.killAll();
-    this.header(1, "SCEGLI LA CITTÀ");
-    this.next.setLabel("AVANTI ▶");
+    const W = 340;
+    const G = 46;
+    const x0 = (VIEW.w - (W * 3 + G * 2)) / 2;
     CITY_ORDER.forEach((id, i) => {
-      const x = 40 + i * (CW + GAP);
-      const y = TOP;
       const sel = id === this.city;
+      const x = x0 + i * (W + G);
+      const y = 124 - (sel ? 14 : 0);
       const o = ORIGINS.find((v) => v.id === id);
-      this.frame(x, y, CW, CH, { bright: sel });
-      this.layer.add(txt(this, x + 16, y + 14, CODE[id], { size: 16, color: HEX.c3 }));
-      this.layer.add(txt(this, x + CW - 16, y + 12, NAME[id], { size: 22, weight: "500", origin: [1, 0], color: sel ? HEX.c4 : HEX.c3 }));
-      const img = this.add.image(x + 16, y + 44, cityThumb(this, id)).setOrigin(0).setAlpha(sel ? 1 : 0.55);
+      const H = 540;
+      const g = this.add.graphics();
+      paperBox(g, x, y, W, H, { shadow: sel ? 7 : 0, bw: sel ? 2.5 : 1.5, ink: sel ? 0x1b1f1c : 0x4a514b });
+      this.layer.add(g);
+      if (sel) {
+        const tg = this.add.graphics();
+        tg.fillStyle(0x5aa83a, 1);
+        tg.fillRect(x + W / 2 - 66, y - 13, 132, 26);
+        tg.lineStyle(1.5, 0x0e120f, 1);
+        tg.strokeRect(x + W / 2 - 66, y - 13, 132, 26);
+        this.layer.add(tg);
+        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATA", { size: 11, weight: "500", origin: 0.5, color: "#0E120F" }));
+      }
+      this.layer.add(txt(this, x + 16, y + 26, CODE[id], { size: 12, color: "#6C7369", origin: [0, 0.5] }));
+      this.layer.add(txt(this, x + W - 16, y + 26, NICE[id], { size: 22, weight: "500", origin: [1, 0.5], color: "#1B1F1C" }));
+      const img = this.add.image(x + 16, y + 48, "card_" + id).setOrigin(0);
+      img.setDisplaySize(W - 32, 200);
       this.layer.add(img);
-      this.frame(x + 16, y + 44, CW - 32, IMG_H, { fill: 0 });
-      this.rows(x + 16, y + 44 + IMG_H + 14, CW - 32, [["PM2.5", `${o.pm25} µg/m³`], ["INQUINAMENTO", AIR[id]], ["DIFFICOLTÀ", LEVEL[id]]], sel);
-      this.tag(x, y, sel, DIFF[id]);
-      this.hit(x, y, () => (this.city === id ? this.confirm() : this.pickCity(id)));
-    });
-  }
-
-  // ---- passo 2: l'operatore, già vestito per la città scelta
-
-  showOperators() {
-    this.step = "op";
-    this.layer.removeAll(true);
-    this.tweens.killAll();
-    this.header(2, "SCEGLI L'OPERATORE");
-    this.next.setLabel("INIZIA ▶");
-    const x0 = (VIEW.w - (CW * 2 + GAP)) / 2;
-    OPERATORS.forEach((op, i) => {
-      const x = x0 + i * (CW + GAP);
-      const y = TOP;
-      const sel = op.id === this.op;
-      this.frame(x, y, CW, CH, { bright: sel });
-      this.layer.add(txt(this, x + 16, y + 14, `OP-${op.id.toUpperCase()}`, { size: 16, color: HEX.c3 }));
-      this.layer.add(txt(this, x + CW - 16, y + 12, op.label, { size: 22, weight: "500", origin: [1, 0], color: sel ? HEX.c4 : HEX.c3 }));
-      // solo la figura, grande, a pixel doppi
-      const ih = CH - 44 - 16;
-      this.layer.add(this.add.image(x + 16, y + 44, gridBg(this, ih)).setOrigin(0));
-      const fig = this.add.image(x + CW / 2, y + 44 + ih - 22, `${operatorKey(this, op.id, this.city)}_idle`).setOrigin(0.5, 1).setScale(2).setAlpha(sel ? 1 : 0.55);
-      this.layer.add(fig);
-      this.frame(x + 16, y + 44, CW - 32, ih, { fill: 0 });
-      
-      this.hit(x, y, () => (this.op === op.id ? this.confirm() : this.pickOp(op.id)));
+      const fr = this.add.graphics();
+      fr.lineStyle(1.5, 0x1b1f1c, 1);
+      fr.strokeRect(x + 16, y + 48, W - 32, 200);
+      this.layer.add(fr);
+      const rows = [["PM2.5", `${o.pm25} µg/m³`], ["INQUINAMENTO", AIR[id]], ["DIFFICOLTÀ", LEVEL[id]]];
+      rows.forEach(([label, value], k) => {
+        const ry = y + 262 + k * 50;
+        const rg = this.add.graphics();
+        rg.lineStyle(1.5, 0x1b1f1c, 0.3);
+        rg.strokeRect(x + 16, ry, W - 32, 40);
+        this.layer.add(rg);
+        this.layer.add(txt(this, x + 30, ry + 20, label, { size: 13, color: "#2A2F2B", origin: [0, 0.5] }));
+        if (typeof value === "number") {
+          for (let q = 0; q < 3; q++) {
+            const bx = x + W - 30 - (3 - q) * 24;
+            if (q < value) {
+              rg.fillStyle(sel ? 0x0e120f : 0x7d857b, 1);
+              rg.fillRect(bx, ry + 14, 18, 12);
+            } else {
+              rg.lineStyle(1.5, 0x3b423c, 1);
+              rg.strokeRect(bx, ry + 14, 18, 12);
+            }
+          }
+        } else {
+          const vt = txt(this, x + W - 30, ry + 20, value, { size: 13, color: "#1B1F1C", origin: [1, 0.5] });
+          this.layer.add(vt);
+          if (k === 1) {
+            rg.fillStyle(DOT[id], 1);
+            rg.fillCircle(vt.x - vt.width - 12, ry + 20, 5);
+          }
+        }
+      });
+      const by = y + 420;
+      const bg = this.add.graphics();
+      if (sel) {
+        bg.fillStyle(0x0e120f, 1);
+        bg.fillRect(x + 16, by, W - 32, 46);
+      } else {
+        bg.lineStyle(1.5, 0x1b1f1c, 1);
+        bg.strokeRect(x + 16, by, W - 32, 46);
+      }
+      this.layer.add(bg);
+      this.layer.add(txt(this, x + W / 2, by + 23, DIFF[id], { size: 15, weight: "500", origin: 0.5, color: sel ? "#EEF0EA" : "#1B1F1C" }));
+      this.layer.add(txt(this, x + 16, by + 74, NOTE[id], { size: 11, color: "#6C7369", origin: [0, 0.5] }));
+      const z = this.add.zone(x, y, W, H).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on("pointerup", () => (this.city === id ? this.confirm() : this.pickCity(id)));
+      this.layer.add(z);
     });
   }
 
@@ -243,41 +235,61 @@ export class SetupScene extends Phaser.Scene {
     this.showCities();
   }
 
-  pickOp(id) {
-    Sfx.blip();
-    this.op = id;
-    this.showOperators();
-  }
-
   onStart() {
     this.confirm();
   }
 
-  // foglia sinistra sulla prima scelta = si torna indietro (operatore → città → menu);
-  // sull'ultima scelta la foglia destra non fa nulla (niente giro da capo)
+  // foglia sinistra sulla prima città = si torna al menu
   move(dir) {
-    const list = this.step === "city" ? CITY_ORDER : OPERATORS.map((o) => o.id);
-    const at = list.indexOf(this.step === "city" ? this.city : this.op);
+    const at = CITY_ORDER.indexOf(this.city);
     if (dir < 0 && at === 0) return this.goBack();
-    const i = Phaser.Math.Clamp(at + dir, 0, list.length - 1);
-    if (i === at) return;
-    if (this.step === "city") this.pickCity(list[i]);
-    else this.pickOp(list[i]);
+    const i = Phaser.Math.Clamp(at + dir, 0, CITY_ORDER.length - 1);
+    if (i !== at) this.pickCity(CITY_ORDER[i]);
   }
 
   confirm() {
-    if (this.step === "city") {
-      Sfx.confirm();
-      this.showOperators();
-      return;
-    }
+    Sfx.confirm();
+    this.registry.set("origin", this.city);
     this.registry.set("operator", this.op);
     startRun(this.registry, this.city);
     goTo(this, "IntroScene");
   }
 
   goBack() {
-    if (this.step === "op") this.showCities();
-    else goTo(this, "MenuScene");
+    goTo(this, "MenuScene");
   }
+}
+
+// fondo della scelta: grigio con grandi foglie chiare e scure appena accennate (fermo)
+function leavesBg(scene) {
+  const key = "setup_leaves";
+  if (scene.textures.exists(key)) return key;
+  const c = document.createElement("canvas");
+  c.width = VIEW.w;
+  c.height = VIEW.h;
+  c._noFilm = true;
+  const g = c.getContext("2d");
+  let sd = 11;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const gr = g.createLinearGradient(0, 0, 0, VIEW.h);
+  gr.addColorStop(0, "#9ba198");
+  gr.addColorStop(1, "#7e847c");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, VIEW.w, VIEW.h);
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * VIEW.w, y = rnd() * VIEW.h, L = 90 + rnd() * 240, a = rnd() * Math.PI * 2, wd = 10 + rnd() * 28;
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.globalAlpha = 0.12 + rnd() * 0.22;
+    g.fillStyle = rnd() < 0.5 ? "#d7dbd2" : "#5b6259";
+    g.beginPath();
+    g.moveTo(-L / 2, 0);
+    g.quadraticCurveTo(0, -wd, L / 2, 0);
+    g.quadraticCurveTo(0, wd * 0.6, -L / 2, 0);
+    g.fill();
+    g.restore();
+  }
+  scene.textures.addCanvas(key, c);
+  return key;
 }

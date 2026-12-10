@@ -109,7 +109,8 @@ export class EventScene extends Phaser.Scene {
     this.o2 = o2Hud(this);
     this.chip = statusChip(this);
     this.tasks = taskPanel(this);
-    this.pad = controls(this);
+    // solo sinistra / destra: le azioni partono da sole sui cerchi, non serve il tasto ●
+    this.pad = controls(this, { action: false });
     this.mark = marker(this, 0, "", { y: FEET - 230, h: 230 });
     this.mark.c.setScrollFactor(sf).setVisible(false);
     this.bio = new BioPanel(this);

@@ -3,6 +3,7 @@ import { loadLogos } from "../ui/logo.js";
 import { loadPosters } from "../ui/posters.js";
 import { registerPeople } from "../art/people.js";
 import { FONT, HEX, txt } from "../ui/hud.js";
+import { preload25 } from "../art/o25.js";
 
 // il font Roboto Mono arriva da Google Fonts (index.html); se il tablet è offline
 // si usa il monospace di sistema dopo al massimo 3 secondi
@@ -17,6 +18,11 @@ async function loadFont() {
 export class PreloadScene extends Phaser.Scene {
   constructor() {
     super("PreloadScene");
+  }
+
+  // fondali e personaggio del nuovo stile 2.5D (immagini in public/assets/o25)
+  preload() {
+    preload25(this);
   }
 
   async create() {

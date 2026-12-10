@@ -1370,8 +1370,10 @@ function sideFrame(w, h, k, ph, o) {
 }
 // i personaggi sono già disegnati con la palette: il filtro della pellicola li tocca appena
 // (grana e un filo di smorzatura), così gli abiti restano blu petrolio / ardesia e non grigi
+// (niente passaggio pixel per pixel: è il costo più grosso quando una scena prepara i
+// passanti; la grana arriva comunque dalla pellicola sopra il gioco)
 const addHi = (scene, key, canvas) => {
-  canvas._filmOpts = { keep: 0.88, mix: 0.08, keepHue: [[90, 170]] };
+  canvas._noFilm = true;
   return addHiRes(scene, key, canvas, SS);
 };
 

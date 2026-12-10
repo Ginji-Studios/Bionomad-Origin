@@ -12,9 +12,13 @@ import { Walker, smoothFollow } from "../entities/Walker.js";
 import { npcKey, operatorKey, warmBare } from "../art/people.js";
 import { snowfall } from "../world/snow.js";
 import { careWithPack } from "../entities/packGesture.js";
-import { alertCue, brackets, cityHud, controls, fadeIn, goTo, marker, o2Hud, statusChip, skylineLayers, taskPanel, toast, VIEW } from "../ui/hud.js";
+import { alertCue, controls, fadeIn, goTo, toast, VIEW } from "../ui/hud.js";
+import { Hero25 } from "../entities/Hero25.js";
+import { buildStreet25, floorCircle, FEET25 } from "../art/o25.js";
+import { actChip, airBox, cityChip, goalChip, placePill } from "../ui/hud25.js";
 
 const FEET = 764;
+const NAME25 = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
 const PLACE_NAME = { home: "CASA", office: "UFFICIO", bus: "FERMATA DEL BUS", busstop: "FERMATA DEL BUS", foodtruck: "FOOD TRUCK", street: "STRADA" };
 
 // tragitto a piedi tra un evento e l'altro: si cammina verso destra fino al riquadro
@@ -41,53 +45,37 @@ export class TravelScene extends Phaser.Scene {
     this.time_ = dayTime(this.run);
     setAmbient(this.time_ === "night" ? "night" : "city");
 
-    const sky = skylineLayers(this, this.origin.id, buildSkyline, { time: this.time_, zone: cityZone(this.run) });
-    this.worldW = sky.worldW;
+    // strada 2.5D: il monumento di questa tappa in parallasse, marciapiede e lampioni in primo piano
+    this.street = buildStreet25(this, this.origin.id, this.run.index);
+    this.worldW = this.street.worldW;
     this.cameras.main.setBounds(0, 0, this.worldW, VIEW.h);
-
-    // manifesti BIODOM lungo la strada: pannelli su pali e cartelloni, nel retino della palette
-    this.addPosters();
-    // a Reykjavík nevica
-    if (this.origin.id === "reykjavik") snowfall(this);
-
-    // qualche passante con il suo zaino, a passo lento
-    this.passers = [0, 1, 2, 3, 4, 5].map((i) => {
-      const w = new Walker(this, npcKey(this, this.origin.id, i + (this.run.index % 2) * 6), 500 + i * 620 + Math.random() * 200, FEET - (i % 2) * 6, { speed: 130 + Math.random() * 30, depth: 300 + i });
-      w.dir = Math.random() < 0.5 ? -1 : 1;
-      w.scale = (i % 4 === 3) ? 0.68 : 1;
-      w.careIn = 3000 + Math.random() * 6000;
-      w.caring = 0;
-      w.minX = 40;
-      w.maxX = this.worldW - 40;
-      return w;
-    });
-
-    // fotogrammi della cura dello zaino dei passanti: preparati in sottofondo, uno per fotogramma,
-    // così la prima volta che un passante si ferma il gioco non ha un piccolo scatto
-    this.warm = this.passers.map((w) => warmBare(this, w.key));
-    const opKey = operatorKey(this, this.registry.get("operator") ?? "a", this.origin.id);
-    // a fine giornata si torna a casa: all'andata si esce verso destra, al ritorno si cammina
-    // verso sinistra (e in casa si rientra dalla porta camminando ancora verso sinistra)
+    // di sera la stessa scena, più scura
+    if (this.time_ === "night") this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x161c26, 0.38).setOrigin(0).setScrollFactor(0).setDepth(30);
+    this.passers = [];
+    this.warm = [];
+    // a fine giornata si torna a casa: all'andata si esce verso destra, al ritorno si cammina verso sinistra
     this.back = this.finished;
     const startX = this.back ? this.worldW - 420 : 420;
-    this.player = new Walker(this, opKey, startX, FEET, { sound: true, depth: 500, speed: 250 });
+    this.player = new Hero25(this, startX, FEET25, { sound: true, depth: 500, speed: 250 });
     this.player.maxX = this.worldW - 60;
     if (this.back) {
       this.player.facing = -1;
-      this.player.img.setFlipX(true);
+      this.player.img.scaleX = -1;
     }
     const screenX = this.back ? VIEW.w - 460 : 460;
     this.cameras.main.setScroll(Phaser.Math.Clamp(startX - screenX, 0, this.worldW - VIEW.w), 0);
     smoothFollow(this, this.player, screenX);
 
     this.goalX = this.back ? 170 : this.worldW - 170;
-    this.mark = marker(this, this.goalX, PLACE_NAME[this.dest.location] ?? "ARRIVO", { y: FEET - 230, h: 230, icon: this.dest.location ?? "flag" });
+    this.mark = floorCircle(this, this.goalX);
 
-    brackets(this);
-    cityHud(this, this.origin.id, { zone: cityZone(this.run) });
-    this.o2 = o2Hud(this);
-    this.chip = statusChip(this);
-    this.tasks = taskPanel(this);
+    // HUD dei mockup
+    cityChip(this, NAME25[this.origin.id] ?? "MILANO");
+    this.place = placePill(this);
+    this.o2 = airBox(this, this.origin.pm25);
+    this.chip = { update() {} };
+    this.tasks = goalChip(this);
+    this.act = actChip(this);
     this.taskTitle = this.finished ? "FINE GIORNATA" : `VERSO L'EVENTO ${this.run.index + 1}/${this.run.events.length}`;
     this.goalLabel = `VAI A: ${PLACE_NAME[this.dest.location] ?? "ARRIVO"}`;
     this.tasks.set(this.taskTitle, [this.goalLabel], 0);
@@ -102,7 +90,8 @@ export class TravelScene extends Phaser.Scene {
     this.travelCare = this.finished ? null : travelTask(this.run);
     this.taskAt = this.travelCare ? 0.32 + Math.random() * 0.22 : null;
     // anche in strada ci sono tutti e tre i tasti (◀ ▶ ●), come nelle stanze
-    this.pad = controls(this);
+    // solo sinistra / destra: le azioni partono da sole sui cerchi, non serve il tasto ●
+    this.pad = controls(this, { action: false });
     this.pad.highlight(false);
     this.input.keyboard.on("keydown-ESC", () => goTo(this, "MenuScene"));
   }
@@ -170,6 +159,7 @@ export class TravelScene extends Phaser.Scene {
   update(time, delta) {
     if (!this.player) return;
     // un fotogramma di preparazione per volta
+    this.street?.update(this.cameras.main.scrollX);
     if (this.warm?.length) {
       const g = this.warm[0];
       if (g.next().done) this.warm.shift();
@@ -230,6 +220,11 @@ export class TravelScene extends Phaser.Scene {
     const nearGoal = Math.abs(this.player.x - this.goalX) < 90;
     this.mark.setActive(nearGoal);
     this.pad.highlight(nearGoal);
+    this.act.setOn(nearGoal);
+    this.tasks.setDist(Math.abs(this.goalX - this.player.x) / 40);
+    const sx = this.cameras.main.scrollX;
+    this.street.update(sx);
+    if (this.street.landmarkOnScreen(sx)) this.place.show(this.street.landmark.name);
 
     if (this.oxygen <= 0) {
       this.done = true;

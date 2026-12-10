@@ -44,8 +44,9 @@ export class IntroScene extends Phaser.Scene {
     this.phase = "walk";
     this.input.keyboard.on("keydown-ENTER", () => this.advance());
     this.input.keyboard.on("keydown-SPACE", () => this.advance());
-    // START (onStart), INVIO, SPAZIO o un tocco: saltano la camminata e la lettura del comunicato
-    this.skip = txt(this, VIEW.w - 40, VIEW.h - 40, "START / TOCCA PER SALTARE", { size: 16, color: HEX.c3, origin: [1, 1] }).setScrollFactor(0);
+    // INVIO, SPAZIO o un tocco saltano la camminata e la lettura del comunicato
+    // (START in partita apre la pausa: il comunicato va avanti da solo dopo la lettura)
+    this.skip = txt(this, VIEW.w - 40, VIEW.h - 40, "TOCCA PER SALTARE", { size: 16, color: HEX.c3, origin: [1, 1] }).setScrollFactor(0);
     this.input.on("pointerup", () => this.advance());
   }
 
@@ -291,6 +292,25 @@ export class IntroScene extends Phaser.Scene {
       scan.setVisible(true).setPosition(x, y);
       this.tweens.add({ targets: scan, y: y + h - 3, alpha: 0.2, duration: 500, ease: "Sine.easeIn", onComplete: () => scan.setVisible(false) });
       this.ready = true;
+      // si parte da soli: una barra sotto il pulsante si riempie in qualche secondo (tempo di lettura)
+      const bx = x + w - 300;
+      const by = y + h - 22;
+      const bar = this.add.graphics().setScrollFactor(0).setDepth(2002);
+      c.add(bar);
+      const k = { v: 0 };
+      this.tweens.add({
+        targets: k,
+        v: 1,
+        duration: 5200,
+        onUpdate: () => {
+          bar.clear();
+          bar.fillStyle(0x8c9893, 0.35);
+          bar.fillRect(bx, by, 270, 4);
+          bar.fillStyle(0x2e4350, 1);
+          bar.fillRect(bx, by, 270 * k.v, 4);
+        },
+        onComplete: () => this.go()
+      });
     };
   }
 

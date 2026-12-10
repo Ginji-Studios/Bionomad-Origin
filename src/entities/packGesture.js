@@ -6,6 +6,8 @@ import { Sfx } from "../systems/Sfx.js";
 // braccia che si alzano → presa davanti al petto → mano alla spalla → zaino sulla schiena (e al contrario).
 //   mode "wear":   hub → mani → spalla → schiena      mode "unpack": schiena → spalla → mani → hub
 export function packGesture(scene, walker, { bareKey, packedKey, hub, mode = "wear", onAttach, onDone }) {
+  // protagonista disegnato (nuovo stile): gesto semplice, lo zaino compare o sparisce sulla schiena
+  if (walker.isHero25) return walker.packSwap(mode, { onAttach, onDone, hub });
   const img = walker.img;
   const k = img.scaleX;
   const f = walker.facing >= 0 ? 1 : -1;
