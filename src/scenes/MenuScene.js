@@ -5,10 +5,11 @@ import { PlantSensors } from "../input/PlantSensors.js";
 import { setDayMode } from "../world/skyline.js";
 import { buildCity } from "../world/city.js";
 import { operatorKey, careFrames, holdFrames } from "../art/people.js";
-import { brackets, fadeIn, goTo, HEX, toast, txt, VIEW, Y_ACCENT } from "../ui/hud.js";
+import { brackets, fadeIn, FONT, goTo, HEX, toast, txt, VIEW, Y_ACCENT } from "../ui/hud.js";
 import { Sfx } from "../systems/Sfx.js";
 import { plantNav } from "../input/plantNav.js";
 import { drawBiodomLogo } from "../art/logoPath.js";
+import { menuBackdrop as homeArt } from "../art/menuArt.js";
 
 export function ensureMenuBg(scene) {
   if (!scene.textures.exists("menu_bg")) scene.textures.addCanvas("menu_bg", menuBackdrop());
@@ -71,36 +72,27 @@ export class MenuScene extends Phaser.Scene {
     fadeIn(this, 500);
     this._leaving = false;
     setAmbient(null);
-    // homepage del mockup: Milano nella foschia vista dal tetto, a sinistra la carta chiara
-    this.add.image(VIEW.w, 0, "home_bg").setOrigin(1, 0).setDisplaySize(1455, 800);
-    this.bg = true;
-    // angoli della cornice
-    const fr = this.add.graphics().setDepth(20);
-    fr.lineStyle(2, 0x1b1f1c, 1);
-    for (const [x, y, dx, dy] of [[28, 28, 1, 1], [28, 772, 1, -1], [1252, 28, -1, 1], [1252, 772, -1, -1]]) {
-      fr.beginPath();
-      fr.moveTo(x, y + dy * 24);
-      fr.lineTo(x, y);
-      fr.lineTo(x + dx * 24, y);
-      fr.strokePath();
-    }
-    // logo biodom+ vero (tracciato ufficiale) e PRESENTS
+    // homepage come la copertina della presentazione: un'unica immagine 2D ferma (fondo petrolio
+    // con la trama di foglie, skyline di Milano, fiore della copertina, titolo O₂RIGIN sgranato)
+    if (!this.textures.exists("home_art")) this.textures.addCanvas("home_art", homeArt(this));
+    this.add.image(0, 0, "home_art").setOrigin(0);
+    const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
+    const MONO = '"Roboto Mono", ui-monospace, monospace';
+    const mono = (x, y, s, color = LIME, o = [0, 0.5], size = 13) => this.add.text(x, y, s, { fontFamily: MONO, fontSize: `${size}px`, fontStyle: "bold", color, resolution: 2 }).setOrigin(...o).setDepth(22);
+    // logo biodom+ in alto a sinistra, dentro gli angoli della cornice
     if (!this.textures.exists("home_biodom")) {
       const c = document.createElement("canvas");
       c._noFilm = true;
       c.width = 560;
       c.height = 132;
-      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, "#1B1F1C");
+      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, CREAM);
       this.textures.addCanvas("home_biodom", c);
     }
-    this.add.image(82, 58, "home_biodom").setOrigin(0).setScale(0.31).setDepth(21);
-    txt(this, 88, 108, "P R E S E N T S", { size: 12, color: "#6C7369" }).setDepth(21);
-    // titolo O₂RIGIN con l'ombra verde e il germoglio sulla O
-    if (!this.textures.exists("home_title")) addHiRes(this, "home_title", homeTitle(), 2);
-    this.add.image(76, 136, "home_title").setOrigin(0).setDepth(21);
-    txt(this, 82, 350, "Each breath is a choice", { size: 19, color: "#3B423C" }).setDepth(21);
+    this.add.image(58, 58, "home_biodom").setOrigin(0, 0.5).setScale(0.22).setDepth(22);
+    // pay-off
+    this.add.text(72, 545, "Each breath is a choice", { fontFamily: FONT, fontSize: "20px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
 
-    // voci del menu: la voce attiva è il riquadro scuro con l'ombra verde
+    // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
     const items = [
       ["GIOCA", () => goTo(this, "TutorialScene", { next: "SetupScene" })],
       [plantText(), () => this.connect()],
@@ -108,24 +100,21 @@ export class MenuScene extends Phaser.Scene {
     ];
     this.sel = 0;
     this.buttons = items.map(([label, fn], i) => {
-      const y = 438 + i * 74;
+      const y = 610 + i * 56;
       const g = this.add.graphics().setDepth(21);
-      const num = txt(this, 104, y, `0${i + 1}`, { size: 12, color: "#7C837A", origin: [0, 0.5] }).setDepth(22);
-      const t = txt(this, 148, y, label, { size: 22, weight: "500", origin: [0, 0.5], color: "#1B1F1C" }).setDepth(22);
-      const z = this.add.zone(82, y - 32, 380, 64).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
+      const num = mono(86, y, `[0${i + 1}]`, LIME, [0, 0.5], 14);
+      const t = this.add.text(150, y, label, { fontFamily: FONT, fontSize: "28px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+      const z = this.add.zone(70, y - 26, 520, 52).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
       const draw = (on) => {
         g.clear();
         if (on) {
-          g.fillStyle(0x5aa83a, 1);
-          g.fillRect(88, y - 26, 372, 56);
-          g.fillStyle(0x0e120f, 1);
-          g.fillRoundedRect(82, y - 31, 372, 56, 3);
-        } else {
-          g.lineStyle(1.5, 0x1b1f1c, 0.25);
-          g.lineBetween(100, y + 30, 446, y + 30);
+          g.fillStyle(0xff6b5a, 1);
+          g.fillRect(76, y - 18, Math.max(300, t.width + 110), 44);
+          g.fillStyle(0xe9ea9f, 1);
+          g.fillRect(70, y - 24, Math.max(300, t.width + 110), 44);
         }
-        t.setColor(on ? "#EEF0EA" : "#1B1F1C");
-        num.setColor(on ? "#5AA83A" : "#7C837A");
+        t.setColor(on ? NIGHT : CREAM);
+        num.setColor(on ? TEAL : LIME);
       };
       const press = () => {
         Sfx.blip?.();
@@ -141,14 +130,17 @@ export class MenuScene extends Phaser.Scene {
     };
     this.select(0);
     // piè di pagina: START del dispositivo o una foglia
-    const foot = this.add.graphics().setDepth(21);
-    foot.fillStyle(0x1b201c, 1);
-    foot.fillRoundedRect(82, 696, 336, 46, 3);
-    foot.lineStyle(2, 0x5aa83a, 1);
-    foot.strokeCircle(108, 719, 11);
-    foot.fillStyle(0x5aa83a, 1);
-    foot.fillTriangle(104, 713, 104, 725, 114, 719);
-    txt(this, 130, 719, "Premi START o tocca una foglia", { size: 14, color: "#D9DCD4", origin: [0, 0.5] }).setDepth(22);
+    mono(86, 776, "▶ PREMI START O TOCCA UNA FOGLIA", LIME, [0, 0.5], 13);
+    // angoli della cornice come nella slide del logo
+    const fr = this.add.graphics().setDepth(20);
+    fr.lineStyle(2, 0xe9ea9f, 0.8);
+    for (const [x, y, dx, dy] of [[30, 22, 1, 1], [30, 780, 1, -1], [1250, 22, -1, 1], [1250, 780, -1, -1]]) {
+      fr.beginPath();
+      fr.moveTo(x, y + dy * 22);
+      fr.lineTo(x, y);
+      fr.lineTo(x + dx * 22, y);
+      fr.strokePath();
+    }
     this.plantBtn = this.buttons[1];
     this.plantLabel = (s) => this.plantBtn.setLabel(s);
     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));

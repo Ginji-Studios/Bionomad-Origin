@@ -17,7 +17,9 @@ export const gameConfig = {
   type: Phaser.AUTO,
   width: 1280,
   height: 800,
-  backgroundColor: "#1C2839",
+  backgroundColor: "#10342B",
+  // trasparente: nella strada sotto Phaser c'è la via 3D; le altre scene si danno lo sfondo da sole (main.js)
+  transparent: true,
   // stile illustrato vettoriale: niente pixel art, bordi smussati
   pixelArt: false,
   antialias: true,

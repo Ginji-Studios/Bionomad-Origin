@@ -39,7 +39,7 @@ export class Hero25 {
     this.upper = part("upper");
     const [front, back] = this.legs;
     // camminata con lo zaino: i 6 fotogrammi disegnati; le gambe a pezzi servono solo senza zaino
-    this.spr = scene.add.image(0, 0, "hero_w1").setOrigin(WALK25.ox, WALK25.oy);
+    this.spr = scene.add.image(0, 0, "hero_i0").setOrigin(WALK25.ox, WALK25.oy);
     this.rig = [back.dot, front.dot, back.shoe, back.shin, back.thigh, front.shoe, front.shin, front.thigh, this.upper];
     this.img = scene.add.container(x, feetY, [...this.rig, this.spr]).setDepth(depth).setScale(scale);
     // compatibilità con il vecchio Walker: setTexture non serve più (lo zaino si toglie con setBare)
@@ -99,9 +99,18 @@ export class Hero25 {
     return this;
   }
 
-  // fotogramma della camminata disegnata (0..5); da fermo il fotogramma a gambe vicine
+  // fotogramma della camminata disegnata (0..5)
   frame(i) {
+    this.idleMs = 0;
     this.spr.setTexture("hero_w" + i);
+  }
+
+  // da fermo: respiro con i 4 fotogrammi dell'idle, avanti e indietro (0 1 2 3 2 1)
+  idle(delta) {
+    const seq = [0, 1, 2, 3, 2, 1];
+    this.idleMs = (this.idleMs ?? 0) + delta;
+    const k = seq[Math.floor(this.idleMs / 230) % seq.length];
+    this.spr.setTexture("hero_i" + k);
   }
 
   update(dir, delta) {
@@ -109,7 +118,7 @@ export class Hero25 {
     this.dtS = this.dtS ? this.dtS + (Math.min(delta, 50) - this.dtS) * 0.25 : Math.min(delta, 50);
     const dt = this.dtS / 1000;
     const target = this.frozen ? 0 : dir * this.speed;
-    this.vx += (target - this.vx) * Math.min(1, dt * 10);
+    this.vx += (target - this.vx) * Math.min(1, dt * 6); // accelera e frena morbido
     if (Math.abs(this.vx) < 4 && !dir) this.vx = 0;
     this.x = Phaser.Math.Clamp(this.x + this.vx * dt, this.minX, this.maxX);
     if (this.x <= this.minX || this.x >= this.maxX) this.vx = 0;
@@ -135,33 +144,38 @@ export class Hero25 {
         this.phase = goal % 1;
         this.moving = false;
         this.pose(0, false);
-        this.frame(1);
+        this.idleMs = 0;
+        this.idle(0);
       } else {
         this.pose(this.phase * Math.PI * 2, true);
         this.frame(Math.floor(this.phase * WALK25.frames) % WALK25.frames);
       }
-    }
+    } else this.idle(delta);
   }
 
   // bollicine di ossigeno dalla felce nello zaino
   bubble(n = 1) {
     if (!this.pack || !this.img.active) return;
+    if (!this.screen && !this.img.visible) return;
     const sc = this.scene;
+    // personaggio disegnato altrove (via 3D): le bollicine partono dal suo zaino sullo schermo
+    const sp = this.screen?.();
     for (let i = 0; i < n; i++) {
-      const bx = this.x - this.facing * (52 + Math.random() * 20) * this.s;
-      const by = this.img.y - (250 + Math.random() * 20) * this.s;
-      const b = sc.add.circle(bx, by, 2 + Math.random() * 1.6, 0xeef0ea, 0.9).setDepth(this.depth + 1).setScrollFactor(this.img.scrollFactorX, this.img.scrollFactorY);
+      const bx = sp ? sp.x - this.facing * (18 + Math.random() * 10) : this.x - this.facing * (52 + Math.random() * 20) * this.s;
+      const by = sp ? sp.y + 20 - Math.random() * 10 : this.img.y - (250 + Math.random() * 20) * this.s;
+      const b = sc.add.circle(bx, by, 2 + Math.random() * 1.6, 0xfbe7c9, 0.9).setDepth(this.depth + 1).setScrollFactor(sp ? 0 : this.img.scrollFactorX, sp ? 0 : this.img.scrollFactorY);
       sc.tweens.add({ targets: b, y: by - 60 - Math.random() * 50, x: bx + (Math.random() - 0.5) * 26, alpha: 0, duration: 1500 + Math.random() * 700, delay: i * 120, ease: "Sine.easeOut", onComplete: () => b.destroy() });
     }
   }
 
   o2Pop(sign = 1) {
     const sc = this.scene;
-    const x = Math.round(this.x);
-    const y = Math.round(this.img.y - 330 * this.s);
-    const t = sc.add.text(0, 0, sign >= 0 ? "O₂+" : "O₂−", { fontFamily: '"Roboto Mono", monospace', fontSize: "22px", fontStyle: "bold", color: sign >= 0 ? "#1B1F1C" : "#ECEEE6", resolution: 2 }).setOrigin(0.5);
+    const sp = this.screen?.();
+    const x = Math.round(sp ? sp.x : this.x);
+    const y = Math.round(sp ? sp.y - 40 : this.img.y - 330 * this.s);
+    const t = sc.add.text(0, 0, sign >= 0 ? "O₂+" : "O₂−", { fontFamily: '"Archivo", Arial, sans-serif', fontSize: "22px", fontStyle: "bold", color: sign >= 0 ? "#1B1F1C" : "#ECEEE6", resolution: 2 }).setOrigin(0.5);
     const bg = sc.add.rectangle(0, 0, t.width + 18, t.height + 8, sign >= 0 ? 0xeceee6 : 0x1b1f1c, 1).setStrokeStyle(2, 0x1b1f1c);
-    const c = sc.add.container(x, y, [bg, t]).setDepth(1550).setAlpha(0).setScrollFactor(this.img.scrollFactorX, 0);
+    const c = sc.add.container(x, y, [bg, t]).setDepth(1550).setAlpha(0).setScrollFactor(sp ? 0 : this.img.scrollFactorX, 0);
     sc.tweens.add({ targets: c, alpha: 1, y: y - 10, duration: 220, ease: "Sine.easeOut" });
     sc.tweens.add({ targets: c, alpha: 0, y: y - 46, duration: 700, delay: 900, ease: "Sine.easeIn", onComplete: () => c.destroy() });
   }

@@ -2,13 +2,9 @@ import Phaser from "../phaser.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
 import { currentEvent, dayTime, getRun, cityZone } from "../systems/RunManager.js";
-import { buildSkyline } from "../world/skyline.js";
-import { buildPlace } from "../art/places.js";
-import { Walker } from "../entities/Walker.js";
-import { operatorKey } from "../art/people.js";
-import { packGesture } from "../entities/packGesture.js";
-import { doorway } from "../ui/door.js";
-import { brackets, button, C, canvasImage, ditherBand, ditherTitle, fadeIn, goTo, HEX, skylineLayers, txt, VIEW } from "../ui/hud.js";
+import { Hero25 } from "../entities/Hero25.js";
+import { getStreet3D, mount3D } from "../world/street3d.js";
+import { brackets, button, C, ditherBand, ditherTitle, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
 import { plantNav } from "../input/plantNav.js";
 
 const FEET = 764;
@@ -27,19 +23,29 @@ export class IntroScene extends Phaser.Scene {
     setAmbient(null);
     this.indoor = true;
     const origin = getOrigin(this.registry);
-    const sky = skylineLayers(this, origin.id, buildSkyline, { time: dayTime(getRun(this.registry)), zone: cityZone(getRun(this.registry)) });
-    this.cameras.main.setScroll(Math.round((sky.worldW - VIEW.w) * 0.1), 0);
-    const place = buildPlace("home", origin.id);
-    canvasImage(this, `place_home_${origin.id}`, place.canvas).setScrollFactor(0);
-    this.points = place.points;
+    // la casa in 3D (la stessa stanza degli eventi): lo zaino è in carica sull'hub
+    this.st = getStreet3D(origin.id);
+    this.view3d = mount3D(this.game, this.st);
+    this.room = this.st.room("home");
+    this.points = this.room.points;
+    this.st.bare(true);
+    this.events.once("shutdown", () => { this.st.room(null); this.view3d.hide(); });
+    this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
     this.op = this.registry.get("operator") ?? "a";
     brackets(this);
 
     // l'operatore entra in scena senza zaino e va verso l'hub
     this.city = origin.id;
-    this.walker = new Walker(this, operatorKey(this, this.op, this.city, { bare: true }), 120, FEET, { sound: true, indoor: true, speed: 220 });
-    [this.walker.img, this.walker.shadow].forEach((o) => o.setScrollFactor(0));
-    this.walker.pack = false;
+    this.walker = new Hero25(this, 120, FEET, { sound: true, speed: 100, bare: true });
+    this.walker.img.setVisible(false);
+    this.walker.shadow.setVisible(false);
+    this.walker.maxX = 1240;
+    this.walker.screen = () => {
+      const p = this.st.project(this.room.toM(this.walker.x), 2.6);
+      return { x: p.x * VIEW.w, y: p.y * VIEW.h };
+    };
+    this.st.frame(0, this.room.toM(120), 0);
+    this.st.snap();
     this.walkTo = this.points.hub - 90;
     this.phase = "walk";
     this.input.keyboard.on("keydown-ENTER", () => this.advance());
@@ -58,7 +64,7 @@ export class IntroScene extends Phaser.Scene {
       this.rushing = true;
       this.skip.setVisible(false);
       // passo svelto ma credibile: accelera in modo morbido e allunga il passo
-      this.tweens.add({ targets: this.walker, speed: 430, stride: 1.25, duration: 750, ease: "Sine.easeInOut" });
+      this.tweens.add({ targets: this.walker, speed: 200, stride: 1.1, duration: 900, ease: "Sine.easeInOut" });
     } else if (this.phase === "notice") {
       if (!this.ready) this.skipNotice();
       this.go();
@@ -81,6 +87,8 @@ export class IntroScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this.walker) return;
+    this.view3d.sync();
+    this.st.frame(Math.min(delta, 50) / 1000, this.room.toM(this.walker.x), this.walker.vx / this.room.ppm);
     if (this.phase === "walk") {
       // di fretta: negli ultimi passi rallenta da solo, così si ferma all'hub in modo naturale
       if (this.rushing) {
@@ -89,7 +97,7 @@ export class IntroScene extends Phaser.Scene {
           // curva morbida (smoothstep): la frenata parte dolce e finisce dolce
           const u = Math.max(0, left / 260);
           const k = u * u * (3 - 2 * u);
-          this.walker.speed = Math.min(this.walker.speed, 210 + 220 * k);
+          this.walker.speed = Math.min(this.walker.speed, 100 + 100 * k);
           this.walker.stride = Math.min(this.walker.stride, 1 + 0.25 * k);
         }
       }
@@ -98,7 +106,7 @@ export class IntroScene extends Phaser.Scene {
     } else if (this.phase === "out") {
       this.walker.update(1, delta);
       // arrivato davanti alla porta: si apre e lui esce
-      if (this.walker.x >= this.points.door - 70) this.exitDoor();
+      if (this.walker.x >= this.points.door - 4) this.exitDoor();
     } else if (this.phase === "exit") {
       this.walker.update(1, delta);
     } else {
@@ -116,21 +124,22 @@ export class IntroScene extends Phaser.Scene {
     // arrivato di corsa: si ferma lì, senza scivolare oltre l'hub
     if (this.rushing) {
       this.tweens.killTweensOf(this.walker);
-      this.walker.speed = 220;
+      this.walker.speed = 100;
       this.walker.stride = 1;
     }
     this.walker.update(0, 16);
-    const img = this.walker.img;
-    const k = img.scaleX;
-    // lo zaino è in carica in cima all'hub
-    const hub = [this.points.hub - 14 * k, FEET - 250];
-    packGesture(this, this.walker, {
-      bareKey: this.walker.key,
-      packedKey: operatorKey(this, this.op, this.city),
-      hub,
-      mode: "wear",
-      onAttach: () => this.walker.bubble?.(10),
-      onDone: () => this.time.delayedCall(this.rushing ? 150 : 600, () => this.showNotice())
+    // la camera si avvicina all'hub: si vede lo zaino che passa dall'hub alla schiena
+    const hm = this.room.toM(this.points.hub);
+    this.st.viewTo({ x: hm - 2.2, y: 2.1, z: 5.2, lx: hm - 0.6, ly: 1.4, lz: -1.5, drift: 0.25 });
+    this.time.delayedCall(700, () => {
+      this.st.bare(false);
+      this.walker.setBare?.(false);
+      Sfx.attach?.();
+      this.walker.bubble?.(10);
+    });
+    this.time.delayedCall(1500, () => {
+      this.st.viewTo(null);
+      this.time.delayedCall(this.rushing ? 150 : 600, () => this.showNotice());
     });
   }
 
@@ -319,21 +328,15 @@ export class IntroScene extends Phaser.Scene {
   exitDoor() {
     if (this.phase === "exit") return;
     this.phase = "exit";
-    const night = dayTime(getRun(this.registry)) === "night";
-    const door = doorway(this, this.points.door, { night, depth: this.walker.img.depth });
-    door.open();
-    // il personaggio attraversa il vano e si perde nella luce
+    this.st.door(true);
     this.walker.minX = 0;
-    // si ferma al centro del vano e "entra" nella luce: si rimpicciolisce appena e svanisce
     this.walker.maxX = this.points.door;
-    this.tweens.add({ targets: this.walker.img, scaleX: 0.92, scaleY: 0.92, delay: 420, duration: 520, ease: "Sine.easeIn" });
-    this.tweens.add({ targets: [this.walker.img, this.walker.shadow], alpha: 0, delay: 520, duration: 420 });
-    this.time.delayedCall(1000, () => door.close());
-    this.time.delayedCall(1350, () => {
+    // si gira verso la porta, entra nel vano di spalle e la porta si richiude dietro di lui
+    this.st.doorOut(() => this.time.delayedCall(250, () => {
       if (this._leaving) return;
       const ev = currentEvent(this.registry);
       goTo(this, ev && (ev.location === "home" || ev.location === "street") ? "EventScene" : "TravelScene");
-    });
+    }));
   }
 
   onStart() {
@@ -346,6 +349,6 @@ export class IntroScene extends Phaser.Scene {
     // il comunicato e il pulsante spariscono del tutto (non solo trasparenti)
     this.tweens.add({ targets: this.notice, alpha: 0, duration: 250, onComplete: () => this.notice.forEach((o) => o.destroy()) });
     this.walker.frozen = false;
-    this.walker.speed = 260;
+    this.walker.speed = 110;
   }
 }

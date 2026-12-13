@@ -1368,14 +1368,9 @@ export const SS = 2;
 function sideFrame(w, h, k, ph, o) {
   return finish(paint(w * SS, h * SS, k * SS, (T) => figure(T, ph, o), { seedValue: 11, cell: 1, raw: true }), { rim: false, outline: false, pad: 3 * SS });
 }
-// i personaggi sono già disegnati con la palette: il filtro della pellicola li tocca appena
-// (grana e un filo di smorzatura), così gli abiti restano blu petrolio / ardesia e non grigi
-// (niente passaggio pixel per pixel: è il costo più grosso quando una scena prepara i
-// passanti; la grana arriva comunque dalla pellicola sopra il gioco)
-const addHi = (scene, key, canvas) => {
-  canvas._noFilm = true;
-  return addHiRes(scene, key, canvas, SS);
-};
+// i personaggi passano dalla palette della presentazione come il resto del gioco (verde bosco,
+// salvia, lime, crema; gli operatori vestono corallo come il personaggio della strada)
+const addHi = (scene, key, canvas) => addHiRes(scene, key, canvas, SS);
 
 function finish(c, { rim = true, outline = true, pad = 3 } = {}) {
   const out = document.createElement("canvas");
@@ -1542,11 +1537,11 @@ export const OPERATORS = [
 // abiti degli operatori per città
 const OP_LOOK = {
   // MILANO: trench lungo da città (grigio-blu / cammello) con la cintura, cappello
-  milano: { a: { hair: "short", hat: "cap", top: 0.42, hairTone: 0.1, garment: "trench", coat: "#587284" }, b: { hair: "long", top: 0.55, hairTone: 0.12, garment: "trench", coat: "#9AABB0", hairC: "#3E2B22" } },
+  milano: { a: { hair: "short", hat: "cap", top: 0.42, hairTone: 0.1, garment: "trench", coat: "#E8604B", legC: "#10342B" }, b: { hair: "long", top: 0.55, hairTone: 0.12, garment: "trench", coat: "#D4543F", hairC: "#10342B", legC: "#10342B" } },
   // NEW DELHI: caldo e smog: kurta di lino chiaro più corta, pantaloni leggeri, dupatta gialla
-  delhi: { a: { hair: "short", top: 0.62, legs: 0.5, hairTone: 0.06, scarfT: 0.35, garment: "kurta", coat: "#DCE3EA", legC: "#8C96A6" }, b: { hair: "braid", hat: "scarf", top: 0.4, legs: 0.6, hairTone: 0.06, scarfT: 0.75, garment: "kurta", coat: "#E6DCCB", legC: "#5D6778" } },
+  delhi: { a: { hair: "short", top: 0.62, legs: 0.5, hairTone: 0.06, scarfT: 0.35, garment: "kurta", coat: "#F09A85", legC: "#10342B" }, b: { hair: "braid", hat: "scarf", top: 0.4, legs: 0.6, hairTone: 0.06, scarfT: 0.75, garment: "kurta", coat: "#E8604B", legC: "#10342B" } },
   // REYKJAVÍK: freddo: piumino imbottito con le cuciture, cappuccio col pelo, berretto
-  reykjavik: { a: { hair: "short", hat: "beanie", top: 0.38, hairTone: 0.7, hatT: 0.7, garment: "parka", coat: "#2F5A60" }, b: { hair: "long", hat: "beanie", top: 0.6, hairTone: 0.85, hatT: 0.3, garment: "parka", coat: "#E9E7E1" } }
+  reykjavik: { a: { hair: "short", hat: "beanie", top: 0.38, hairTone: 0.7, hatT: 0.7, garment: "parka", coat: "#E8604B", legC: "#10342B" }, b: { hair: "long", hat: "beanie", top: 0.6, hairTone: 0.85, hatT: 0.3, garment: "parka", coat: "#D4543F", legC: "#10342B" } }
 };
 
 // chiave delle texture dell'operatore nella città (bare = senza zaino, per la scena iniziale).

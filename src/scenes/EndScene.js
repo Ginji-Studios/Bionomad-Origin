@@ -1,14 +1,17 @@
 import Phaser from "../phaser.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
-import { dayTime, getRun, cityZone } from "../systems/RunManager.js";
-import { buildSkyline } from "../world/skyline.js";
-import { buildPlace } from "../art/places.js";
-import { dieFrames, operatorKey } from "../art/people.js";
-import { brackets, button, C, canvasImage, fadeIn, goTo, HEX, skylineLayers, txt, VIEW } from "../ui/hud.js";
-import { plantNav } from "../input/plantNav.js";
+import { getRun } from "../systems/RunManager.js";
+import { getStreet3D, mount3D, LOC_X } from "../world/street3d.js";
+import { FONT, goTo, fadeIn, VIEW } from "../ui/hud.js";
 
-// fine giornata: esito, ossigeno finale, due pulsanti
+// palette biodom+ (come la scheda delle task)
+const T = { teal: 0x003f3a, night: 0x16080f, lime: 0xe9ea9f, coral: 0xff6b5a, cream: 0xeeebdf, slate: 0x7b969a };
+const MONO = '"Roboto Mono", ui-monospace, monospace';
+const NAME = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
+
+// riepilogo di fine giornata, sopra la scena 3D: a casa di notte con il BIONOMAD in carica
+// sull'hub (giornata riuscita) oppure in strada, svenuto (ossigeno finito)
 export class EndScene extends Phaser.Scene {
   constructor() {
     super("EndScene");
@@ -21,91 +24,121 @@ export class EndScene extends Phaser.Scene {
     const run = getRun(this.registry);
     const win = data?.result !== "lose" && !run?.failed;
     const origin = getOrigin(this.registry);
-    const sky = skylineLayers(this, origin.id, buildSkyline, { time: dayTime(run), zone: cityZone(run) });
-    this.cameras.main.setScroll(Math.round((sky.worldW - VIEW.w) * 0.1), 0);
-    if (win) canvasImage(this, `place_home_${origin.id}`, buildPlace("home", origin.id).canvas).setScrollFactor(0);
-    const op = this.registry.get("operator") ?? "a";
-    const key = operatorKey(this, op, origin.id);
-    // personaggio: in piedi a casa se ce l'ha fatta, a terra (svenuto) se no
-    const hero = this.add.image(win ? 250 : 230, 764, `${key}_idle`).setOrigin(0.5, 1).setScrollFactor(0);
-    if (!win) {
-      dieFrames(this, key);
-      hero.setTexture(`${key}_d3`).setAngle(82).setPosition(250, 752).setTint(0xb8bfcc).setAlpha(0.85);
-    }
-    this.add.ellipse(hero.x + (win ? 0 : 50), 758, win ? 80 : 150, 14, 0x262b2c, 0.35).setScrollFactor(0).setDepth(-0.5);
-    // velo morbido a destra: la card si legge su qualsiasi sfondo
-    const veil = this.add.graphics().setScrollFactor(0);
-    veil.fillGradientStyle(0x182226, 0x182226, 0x182226, 0x182226, 0, 0.42, 0, 0.42);
-    veil.fillRect(380, 0, VIEW.w - 380, VIEW.h);
-    brackets(this);
+    this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
 
-    // card dell'esito: bianco ghiaccio arrotondato, ombra morbida, palette del brand
-    const x = 520;
-    const y = 150;
-    const w = 640;
-    const h = 500;
-    const card = this.add.graphics().setScrollFactor(0);
-    for (let i = 6; i >= 1; i--) {
-      card.fillStyle(0x182226, 0.05);
-      card.fillRoundedRect(x - i * 2, y + 10 - i, w + i * 4, h + i * 3, 28 + i);
-    }
-    card.fillStyle(0xe6e9e5, 0.97);
-    card.fillRoundedRect(x, y, w, h, 28);
-
-    const city = origin.city ?? origin.label ?? "";
-    txt(this, x + 48, y + 46, `${city} · FINE GIORNATA`, { size: 16, color: HEX.c3 }).setScrollFactor(0);
-    txt(this, x + 48, y + 74, win ? "Giornata completata" : "Ossigeno esaurito", { size: 42, weight: "700" }).setScrollFactor(0);
-    const acc = this.add.graphics().setScrollFactor(0);
-    acc.fillStyle(0x7d909f, 1);
-    acc.fillRoundedRect(x + 48, y + 138, 46, 5, 2.5);
-
-    // esito: pill arrotondata
-    const pill = this.add.graphics().setScrollFactor(0);
-    const pw = 330;
+    // ---- sfondo 3D
+    const st = getStreet3D(origin.id);
+    const v3 = mount3D(this.game, st);
+    this.events.once("shutdown", () => { st.room(null); st.setView(null); v3.hide(); });
+    let heroM;
     if (win) {
-      pill.fillStyle(C.c4, 1);
-      pill.fillRoundedRect(x + 48, y + 168, pw, 48, 24);
+      const room = st.room("home");
+      heroM = room.toM(room.points.hub) - 1.6;
+      st.bare(true);
+      st.viewTo({ x: heroM + 2.4, y: 2.6, z: 7.4, lx: heroM + 3.2, ly: 1.7, lz: -2, drift: 0.35 });
     } else {
-      pill.lineStyle(2, C.c4, 1);
-      pill.strokeRoundedRect(x + 49, y + 169, pw - 2, 46, 23);
+      heroM = (LOC_X.street ?? 88) - 2;
+      st.setLeg(heroM - 2, heroM);
+      st.faint();
+      st.viewTo({ x: heroM + 3, y: 2.2, z: 6.5, lx: heroM + 3.6, ly: 1.2, lz: -2, drift: 0.35 });
     }
-    txt(this, x + 48 + pw / 2, y + 192, win ? "✓  OPERATORE CONFORME" : "✗  OPERATORE NON CONFORME", { size: 18, weight: "700", color: win ? HEX.c0 : HEX.c4, origin: 0.5 }).setScrollFactor(0);
+    st.frame(0.016, heroM, 0);
+    st.snap();
+    let faintT = win ? 0 : 1.2;
+    this.events.on("update", (_t, delta) => {
+      v3.sync();
+      // da svenuto la caduta si vede ancora per un attimo, poi resta a terra
+      if (faintT > 0) faintT -= delta / 1000;
+      st.frame(Math.min(delta, 50) / 1000, heroM, 0);
+    });
+    // notte: la stanza è in penombra, la scheda si legge bene
+    this.add.rectangle(0, 0, VIEW.w, VIEW.h, T.night, win ? 0.35 : 0.45).setOrigin(0);
+
+    // ---- scheda dell'esito (stile delle schede del gioco: petrolio, bordo lime, ombra corallo)
+    const X = 560, Y = 150, W = 640, H = 500;
+    const g = this.add.graphics();
+    g.fillStyle(T.coral, 1);
+    g.fillRect(X + 10, Y + 10, W, H);
+    g.fillStyle(win ? T.teal : T.night, 1);
+    g.fillRect(X, Y, W, H);
+    g.lineStyle(3, win ? T.lime : T.coral, 1);
+    g.strokeRect(X + 1.5, Y + 1.5, W - 3, H - 3);
+    const text = (x, y, str, size, color, o = {}) =>
+      this.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
+
+    text(X + 44, Y + 44, `${NAME[origin.id] ?? origin.city} · FINE GIORNATA`, 13, "#FF6B5A", { mono: true });
+    text(X + 44, Y + 92, win ? "Giornata completata" : "Ossigeno esaurito", 44, "#E9EA9F");
+    g.fillStyle(T.coral, 1);
+    g.fillRect(X + 44, Y + 128, 48, 5);
+
+    // esito
+    const pw = 340, py = Y + 158;
+    if (win) {
+      g.fillStyle(T.lime, 1);
+      g.fillRect(X + 44, py, pw, 46);
+    } else {
+      g.lineStyle(2, T.coral, 1);
+      g.strokeRect(X + 45, py + 1, pw - 2, 44);
+    }
+    text(X + 44 + pw / 2, py + 23, win ? "✓  OPERATORE CONFORME" : "✗  OPERATORE NON CONFORME", 17, win ? "#16080F" : "#FF6B5A", { ox: 0.5 });
 
     // numeri della giornata
     const done = run?.results?.filter((r) => r === "ok").length ?? 0;
     const total = run?.events?.length ?? 0;
     const o2 = win ? run?.oxygen ?? 0 : 0;
     const stat = (sx, label, value) => {
-      txt(this, sx, y + 252, label, { size: 15, color: HEX.c3 }).setScrollFactor(0);
-      txt(this, sx, y + 274, value, { size: 30, weight: "700" }).setScrollFactor(0);
+      text(sx, Y + 244, label, 12, "#7B969A", { mono: true });
+      text(sx, Y + 278, value, 32, "#EEEBDF");
     };
-    stat(x + 48, "TAPPE", `${done}/${total}`);
-    stat(x + 210, "OSSIGENO FINALE", `${Math.round(o2 * 100)}%`);
-    stat(x + 410, "DIFFICOLTÀ", origin.difficulty ?? "");
-    // barra dell'ossigeno: traccia chiara e riempimento blu notte che cresce
-    const bar = this.add.graphics().setScrollFactor(0);
-    const bx = x + 48;
-    const by = y + 334;
-    const bw = w - 96;
-    bar.fillStyle(C.c2, 1);
-    bar.fillRoundedRect(bx, by, bw, 12, 6);
-    const fill = this.add.graphics().setScrollFactor(0);
-    const fillTo = (p) => {
-      fill.clear();
-      if (p <= 0.01) return;
-      fill.fillStyle(C.c4, 1);
-      fill.fillRoundedRect(bx, by, Math.max(12, bw * p), 12, 6);
-    };
+    stat(X + 44, "TAPPE", `${done}/${total}`);
+    stat(X + 220, "OSSIGENO FINALE", `${Math.round(o2 * 100)}%`);
+    stat(X + 430, "DIFFICOLTÀ", origin.difficulty ?? "");
+    // barra dell'ossigeno che si riempie
+    const bx = X + 44, by = Y + 322, bw = W - 88;
+    g.fillStyle(T.night, 1);
+    g.fillRect(bx, by, bw, 12);
+    g.lineStyle(2, T.lime, 0.8);
+    g.strokeRect(bx, by, bw, 12);
+    const fill = this.add.graphics();
     const prog = { p: 0 };
-    this.tweens.add({ targets: prog, p: o2, duration: 900, delay: 350, ease: "Cubic.easeOut", onUpdate: () => fillTo(prog.p) });
-    button(this, x + 48, y + 392, 300, 68, "RIGIOCA ▶", () => goTo(this, "SetupScene"), { primary: true, size: 24 });
-    button(this, x + 368, y + 392, 224, 68, "MENU", () => goTo(this, "MenuScene"), { size: 22 });
+    this.tweens.add({
+      targets: prog, p: o2, duration: 900, delay: 350, ease: "Cubic.easeOut",
+      onUpdate: () => { fill.clear(); fill.fillStyle(o2 < 0.3 ? T.coral : T.lime, 1); fill.fillRect(bx + 2, by + 2, Math.max(0, (bw - 4) * prog.p), 8); }
+    });
+
+    // pulsanti: blocco lime con ombra corallo (come il menu) e contorno lime
+    const btn = (x, w, label, primary, cb) => {
+      const by2 = Y + 384, h = 68;
+      const b = this.add.graphics();
+      const draw = (hover) => {
+        b.clear();
+        if (primary) {
+          b.fillStyle(T.coral, 1);
+          b.fillRect(x + 6, by2 + 6, w, h);
+          b.fillStyle(hover ? T.cream : T.lime, 1);
+          b.fillRect(x, by2, w, h);
+        } else {
+          b.fillStyle(hover ? T.lime : T.night, hover ? 0.15 : 1);
+          b.fillRect(x, by2, w, h);
+          b.lineStyle(2, T.lime, 1);
+          b.strokeRect(x + 1, by2 + 1, w - 2, h - 2);
+        }
+      };
+      draw(false);
+      text(x + w / 2, by2 + h / 2, label, primary ? 24 : 21, primary ? "#16080F" : "#E9EA9F", { ox: 0.5 });
+      this.add.zone(x, by2, w, h).setOrigin(0).setInteractive({ useHandCursor: true })
+        .on("pointerover", () => draw(true)).on("pointerout", () => draw(false)).on("pointerup", cb);
+    };
+    btn(X + 44, 320, "RIGIOCA  ▶", true, () => goTo(this, "SetupScene"));
+    btn(X + 388, 208, "MENU", false, () => goTo(this, "MenuScene"));
+    text(X + 44, Y + H - 20, "INVIO rigioca  ·  ESC menu  ·  START menu", 11, "#7B969A", { mono: true });
+
     this.input.keyboard.on("keydown-ENTER", () => goTo(this, "SetupScene"));
     this.input.keyboard.on("keydown-ESC", () => goTo(this, "MenuScene"));
-    // START = nuovo giocatore: si torna al menu
     win ? Sfx.win() : Sfx.gameOver();
   }
 
+  // START = nuovo giocatore: si torna al menu
   onStart() {
     goTo(this, "MenuScene");
   }

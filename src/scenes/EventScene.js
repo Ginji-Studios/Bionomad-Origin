@@ -3,25 +3,24 @@ import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
 import { EMERGENCY_ACTIONS, EVENTS } from "../config/events.js";
 import { completeEvent, currentEvent, dayTime, failRun, getRun, cityZone, cityTemp } from "../systems/RunManager.js";
-import { doorway } from "../ui/door.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Bionomad } from "../systems/Bionomad.js";
-import { buildSkyline } from "../world/skyline.js";
-import { buildPlace, busSprite, OUTDOOR } from "../art/places.js";
 import { snowfall } from "../world/snow.js";
-import { Walker, smoothFollow } from "../entities/Walker.js";
-import { npcKey, operatorKey, holdFrames } from "../art/people.js";
+import { Hero25 } from "../entities/Hero25.js";
 import { BioPanel, bioKeys } from "../ui/BioPanel.js";
-import { alertCue, cityHud, C, canvasImage, controls, fadeIn, goTo, HEX, marker, o2Hud, statusChip, skylineLayers, taskPanel, toast, txt, VIEW, BRAND } from "../ui/hud.js";
+import { alertCue, C, controls, fadeIn, goTo, HEX, toast, txt, VIEW, BRAND } from "../ui/hud.js";
+import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
+import { airBox, cityChip, goalChip } from "../ui/hud25.js";
+
+const OUTDOOR = new Set(["busstop", "foodtruck", "street"]);
+const NAME25 = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
+// all'aperto la logica resta in pixel su 1280 (40 px = 1 m) attorno al punto della via
+const STREET_AT = { busstop: { m: LOC_X.busstop, px: 1012, points: { man: 770, stop: 1012 } }, foodtruck: { m: LOC_X.street, px: 640, points: {} } };
 
 const NEAR = 80;
 const STEP_BONUS = 0.04;
 const EVENT_BONUS = 0.08;
 const FEET = 764;
-// dove guarda la città dalle finestre / all'aperto (frazione della strada)
-const VIEWPOINT = { home: 0.1, office: 0.3, bus: 0.5, busstop: 0.62, foodtruck: 0.8 };
-// passanti fermi nei luoghi
-const EXTRAS = { busstop: [["man", 2]], bus: [[260, 1], [880, 3], [1060, 4]], office: [[230, 0]] };
 // temperatura esterna di base (all'aperto di giorno / di sera); al chiuso 21 °C
 const OUT_TEMP = { day: 13, night: 8 };
 // step che si completano appena si arriva
@@ -60,59 +59,69 @@ export class EventScene extends Phaser.Scene {
     });
     if (OUTDOOR.has(loc) && this.origin.id === "reykjavik") snowfall(this, { intensity: 0.8 });
 
-    // città sullo sfondo
-    const sky = skylineLayers(this, this.origin.id, buildSkyline, { time: this.time_, zone: cityZone(this.run) });
+    // il mondo è la via 3D della città: gli interni (casa, ufficio, bus) sono stanze 3D, la fermata
+    // e l'emergenza stanno sulla via vera. La logica resta in pixel e diventa metri per la scena 3D.
+    this.st = getStreet3D(this.origin.id);
+    this.view3d = mount3D(this.game, this.st);
+    this.events.once("shutdown", () => { this.st.room(null); this.view3d.hide(); });
+    this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
     this.wide = loc === "street";
-    const op = this.registry.get("operator") ?? "a";
-    this.packedKey = operatorKey(this, op, this.origin.id);
-    this.bareKey = operatorKey(this, op, this.origin.id, { bare: true, mask: false });
+    let startPx = 420;
     if (this.wide) {
       // emergenza: strada lunga fino a casa
-      this.worldW = sky.worldW;
-      this.cameras.main.setBounds(0, 0, this.worldW, VIEW.h);
+      this.st.setLeg(LOC_X.street, LOC_X.homeEnd);
+      this.worldW = Math.round((LOC_X.homeEnd - LOC_X.street) * PX_PER_M) + 580;
       this.points = { home: this.worldW - 160 };
-    } else {
+      this.toM = (px) => LOC_X.street + (px - 420) / PX_PER_M;
+      this.ppm = PX_PER_M;
+    } else if (OUTDOOR.has(loc)) {
+      const at = STREET_AT[loc] ?? STREET_AT.foodtruck;
+      this.st.setLeg(at.m - 10, at.m);
       this.worldW = VIEW.w;
-      const cam = Math.round((sky.worldW - VIEW.w) * (VIEWPOINT[loc] ?? 0.4));
-      this.cameras.main.setScroll(cam, 0);
-      const place = buildPlace(loc, this.origin.id);
-      canvasImage(this, `place_${loc}_${this.origin.id}`, place.canvas).setScrollFactor(0).setDepth(0);
-      this.points = { ...place.points };
-      this.floorY = place.floorY;
+      this.points = { ...at.points };
+      this.toM = (px) => at.m + (px - at.px) / PX_PER_M;
+      this.ppm = PX_PER_M;
+      if (this.points.man) this.man = this.st.npc(this.toM(this.points.man), 2);
+    } else {
+      const room = this.st.room(loc);
+      this.worldW = VIEW.w;
+      this.points = { ...room.points };
+      this.toM = room.toM;
+      this.ppm = room.ppm;
+      if (loc === "bus") startPx = room.points.seat - 140;
     }
-    const sf = this.wide ? 1 : 0;
-    this.sf = sf;
+    this.sf = 0;
     if (loc === "office") this.points.boss = this.points.ac ?? 660;
+    if (this.time_ === "night") this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x1a1208, 0.42).setOrigin(0).setScrollFactor(0).setDepth(30);
 
-    (EXTRAS[loc] ?? []).forEach(([at, key]) => {
-      const x = typeof at === "number" ? at : this.points[at];
-      const npc = this.add.image(x, FEET, `${npcKey(this, this.origin.id, 6 + key)}_idle`).setOrigin(0.5, 1).setDepth(400).setScrollFactor(sf).setFlipX(true);
-      this.add.ellipse(x, FEET - 6, 70, 12, 0x2e4350, 0.18).setDepth(399).setScrollFactor(sf);
-      if (at === "man") this.man = npc;
-    });
-    if (this.points.boss) {
-      // il capo in ufficio, in giacca scura, girato verso di te
-      const boss = this.add.image(this.points.boss + 40, FEET, `${npcKey(this, this.origin.id, 12)}_idle`).setOrigin(0.5, 1).setDepth(400).setScrollFactor(sf).setFlipX(true);
-      this.add.ellipse(boss.x, FEET - 6, 70, 12, 0x2e4350, 0.18).setDepth(399).setScrollFactor(sf);
-    }
-
-    this.player = new Walker(this, this.packedKey, 420, FEET, { sound: true, indoor: this.indoor, speed: 230 });
-    this.player.img.setScrollFactor(sf);
-    this.player.shadow.setScrollFactor(sf);
+    // il personaggio della logica è invisibile: si vede quello disegnato della scena 3D
+    this.player = new Hero25(this, startPx, FEET, { sound: true, depth: 500, speed: 230 });
+    this.player.img.setVisible(false);
+    this.player.shadow.setVisible(false);
+    this.player.minX = 60;
     this.player.maxX = this.worldW - 60;
-    if (this.wide) smoothFollow(this, this.player, 480);
+    this.player.screen = () => {
+      const p = this.st.project(this.meters(), 2.6);
+      return { x: p.x * VIEW.w, y: p.y * VIEW.h };
+    };
+    this.st.frame(0, this.meters(), 0);
+    this.st.snap();
     // a casa si entra dalla porta (come nella cutscene finale), camminando verso sinistra
     if (loc === "home" && this.points.door) this.enterHome();
 
     // interfaccia pulita: luogo + task in alto a sinistra, respiro in alto al centro
-    cityHud(this, this.origin.id, { zone: cityZone(this.run) });
-    this.o2 = o2Hud(this);
-    this.chip = statusChip(this);
-    this.tasks = taskPanel(this);
+    cityChip(this, NAME25[this.origin.id] ?? "MILANO");
+    this.o2 = airBox(this, this.origin.pm25);
+    this.chip = { update() {} };
+    const goal = goalChip(this);
+    this.tasks = {
+      set: (title, lines, i = 0) => goal.set(title, [lines[Math.min(i, lines.length - 1)] ?? title]),
+      setDark() {},
+      setTime() {}
+    };
     // solo sinistra / destra: le azioni partono da sole sui cerchi, non serve il tasto ●
     this.pad = controls(this, { action: false });
-    this.mark = marker(this, 0, "", { y: FEET - 230, h: 230 });
-    this.mark.c.setScrollFactor(sf).setVisible(false);
+    this.mark = this.marker3d();
     this.bio = new BioPanel(this);
     // sfondo ravvicinato delle task: il posto in cui si è, di giorno o di sera
     this.bioContext = { kind: ["bus", "office", "home"].includes(loc) ? loc : "street", night: this.time_ === "night" };
@@ -171,15 +180,49 @@ export class EventScene extends Phaser.Scene {
     p.x = this.points.door;
     p.maxX = this.points.door + 10;
     p.facing = -1;
-    p.img.setFlipX(true);
-    [p.img, p.shadow].forEach((o) => o.setAlpha(0));
-    const door = doorway(this, this.points.door, { night: true, depth: p.img.depth });
-    this.autoWalk = this.points.door - 170;
-    this.time.delayedCall(250, () => {
-      door.open();
-      this.tweens.add({ targets: [p.img, p.shadow], alpha: 1, duration: 380 });
+    // si vede entrare: la porta si apre, esce dal vano e solo dopo cammina nella stanza
+    p.minX = this.points.door;
+    this.st.doorIn(() => {
+      p.minX = 60;
+      this.autoWalk = this.points.door - 170;
     });
-    this.time.delayedCall(1300, () => door.close());
+  }
+
+  // posizione nella scena 3D (metri) dalla x della logica
+  meters() {
+    return this.toM(this.player.x);
+  }
+
+  // cerchio della meta nella scena 3D, con il nome sopra (proiettato sullo schermo)
+  marker3d() {
+    const label = txt(this, 0, 0, "", { size: 14, weight: "700", color: "#16080F", origin: 0.5 }).setDepth(900).setVisible(false);
+    const bg = this.add.rectangle(0, 0, 10, 26, 0xe9ea9f, 1).setStrokeStyle(2, 0x16080f).setDepth(899).setVisible(false);
+    const scene = this;
+    const c = {
+      x: 0,
+      visible: false,
+      setVisible(v) {
+        c.visible = v;
+        scene.st.markAt(v ? scene.toM(c.x) : null);
+        label.setVisible(v && !!label.text);
+        bg.setVisible(v && !!label.text);
+        return c;
+      }
+    };
+    const tick = () => {
+      if (!c.visible || !label.text || !label.active) return;
+      scene.st.markAt(scene.toM(c.x));
+      const p = scene.st.project(scene.toM(c.x), 3.7);
+      label.setPosition(p.x * VIEW.w, p.y * VIEW.h);
+      bg.setPosition(label.x, label.y).setSize(label.width + 18, 26);
+    };
+    this.events.on("update", tick);
+    this.events.once("shutdown", () => this.events.off("update", tick));
+    return {
+      c,
+      setActive(v) { scene.st.markOn(v); },
+      setLabel(t) { label.setText(t); bg.width = label.width + 18; c.setVisible(c.visible); }
+    };
   }
 
   // ---------- notifica (telefono / BIONOMAD) ----------
@@ -350,21 +393,14 @@ export class EventScene extends Phaser.Scene {
   // ---------- BIONOMAD sul tavolo (ufficio) ----------
 
   placePack() {
-    const x = this.points.hub;
-    holdFrames(this, this.bareKey);
-    this.packImg = this.add.image(x + 6, (this.floorY ?? 711) - 118, "pack_item").setOrigin(0.5, 1).setScrollFactor(this.sf).setDepth(420).setScale(1.4);
-    this.packImg.setAlpha(0);
-    this.tweens.add({ targets: this.packImg, alpha: 1, y: this.packImg.y + 6, duration: 300 });
-    this.player.key = this.bareKey;
-    this.player.img.setTexture(`${this.bareKey}_idle`);
+    this.st.bare(true);
+    this.player.setBare?.(true);
     Sfx.attach();
   }
 
   takePack() {
-    this.packImg?.destroy();
-    this.packImg = null;
-    this.player.key = this.packedKey;
-    this.player.img.setTexture(`${this.packedKey}_idle`);
+    this.st.bare(false);
+    this.player.setBare?.(false);
     Sfx.attach();
   }
 
@@ -372,36 +408,14 @@ export class EventScene extends Phaser.Scene {
 
   busLeaves() {
     this.mode = "busy";
-    const key = busSprite(this, this.origin.id);
-    const img = this.add.image(0, 0, key).setOrigin(0, 1);
-    const w = img.width;
-    const bus = this.add.container(-w - 40, FEET - 4, [img]).setScrollFactor(0).setDepth(450);
-    this.tweens.add({ targets: img, y: -2, duration: 180, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-    const puff = this.time.addEvent({
-      delay: 110,
-      loop: true,
-      callback: () => {
-        const p = this.add.circle(bus.x + 8, FEET + 4 - Math.random() * 6, 5, 0xdfe4ea, 0.8).setScrollFactor(0).setDepth(449);
-        this.tweens.add({ targets: p, x: p.x - 30 - Math.random() * 30, y: p.y - 14 - Math.random() * 14, alpha: 0, scale: 2, duration: 700, onComplete: () => p.destroy() });
-      }
-    });
     Sfx.whoosh?.();
-    this.tweens.chain({
-      targets: bus,
-      tweens: [
-        { x: 300, duration: 1700, ease: "Quad.easeOut" },
-        { x: 306, duration: 700, ease: "Sine.easeInOut" },
-        { x: VIEW.w + 60, duration: 2200, ease: "Quad.easeIn" }
-      ],
-      onComplete: () => {
-        puff.remove();
-        bus.destroy();
-        toast(this, "IL BUS È PARTITO · FUORI FA FREDDO", { duration: 1800 });
-        this.time.delayedCall(250, () => {
-          this.mode = "play";
-          this.completeStep({ quiet: true });
-        });
-      }
+    this.st.busPass(this.toM(this.points.stop ?? 1012), () => {
+      toast(this, "IL BUS È PARTITO · FUORI FA FREDDO", { duration: 1800 });
+      this.time.delayedCall(250, () => {
+        if (this.mode === "done") return;
+        this.mode = "play";
+        this.completeStep({ quiet: true });
+      });
     });
   }
 
@@ -453,16 +467,14 @@ export class EventScene extends Phaser.Scene {
     this.pad.highlight(false);
     const p = this.player;
     const dx = this.points.door;
-    const door = doorway(this, dx, { night: this.time_ === "night", depth: p.img.depth - 1 });
-    door.open();
+    this.st.door(true);
     p.minX = Math.min(p.minX, dx - 10);
     p.maxX = Math.max(p.maxX, dx + 10);
     this.autoDir = dx >= p.x ? 1 : -1;
     this.autoWalk = dx;
     this.autoDone = () => {
-      this.tweens.add({ targets: [p.img, p.shadow], alpha: 0, duration: 380 });
-      this.time.delayedCall(420, () => door.close());
-      this.time.delayedCall(900, () => {
+      // si gira verso la porta, entra nel vano e la porta si richiude dietro di lui
+      this.st.doorOut(() => {
         this.leaving = false;
         this.mode = "play";
         this.completeStep();
@@ -546,12 +558,14 @@ export class EventScene extends Phaser.Scene {
     PlantSensors.send("L"); // buzzer: partita persa
     Sfx.gameOver();
     toast(this, "OSSIGENO ESAURITO", { duration: 3000 });
+    this.st.faint();
     this.player.faint(() => this.time.delayedCall(900, () => goTo(this, "EndScene", { result: "lose" })));
   }
 
   update(time, delta) {
     if (!this.player || this.mode === "done") {
       this.o2?.set(this.oxygen ?? 0, time);
+      if (this.player) this.st.frame(Math.min(delta, 50) / 1000, this.meters(), 0);
       return;
     }
     this.bioKeys(delta);
@@ -573,6 +587,8 @@ export class EventScene extends Phaser.Scene {
     }
     this.player.frozen = this.mode !== "play" && this.autoWalk == null;
     this.player.update(dir, delta);
+    this.view3d.sync();
+    this.st.frame(Math.min(delta, 50) / 1000, this.meters(), this.player.vx / this.ppm);
 
     const step = this.step;
     if (this.mode === "bio") {

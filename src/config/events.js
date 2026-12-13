@@ -26,7 +26,7 @@ export const EVENTS = {
     description: "Il bus è pieno e le persone coprono il tuo BIONOMAD: accendi la luce in tempo.",
     steps: [
       { type: "notify", ms: 1600, text: "SALI SUL BUS", line: "Il bus è pieno: le persone coprono il BIONOMAD, la pianta è al buio!" },
-      { type: "bio", goal: "light", qteMs: 9000, text: "LA PIANTA È AL BUIO", hint: "Le persone coprono lo zaino: gira la manopola LUCE fino alla fascia evidenziata, prima che finisca il tempo." }
+      { type: "bio", goal: "light", qteMs: 9000, text: "LA PIANTA È AL BUIO", hint: "Il bus è pieno e le persone coprono lo zaino." }
     ]
   },
   bus_perso: {
@@ -38,7 +38,7 @@ export const EVENTS = {
     description: "Perdi il bus e fuori fa freddo: porta la temperatura dello zaino al valore giusto.",
     steps: [
       { type: "busLeaves", text: "ASPETTA IL BUS" },
-      { type: "bio", goal: "temp", out: 3, holdMs: 2000, text: "FA FREDDO: SCALDA LO ZAINO", hint: "Fuori ci sono 3 °C: gira TEMP verso il caldo finché il display resta tra 17 e 25 °C." }
+      { type: "bio", goal: "temp", out: 3, holdMs: 2000, text: "FA FREDDO: SCALDA LO ZAINO", hint: "Fuori ci sono 3 °C e la pianta sta gelando." }
     ]
   },
   // ---------------------------------------------------------------- UFFICIO (una sola visita)
@@ -56,7 +56,7 @@ export const EVENTS = {
       { type: "place", target: "hub", text: "APPOGGIA IL BIONOMAD SULL'HUB" },
       { type: "notify", ms: 2600, text: "AL LAVORO", line: "10:40 · Il riscaldamento dell'ufficio si è spento: il BIONOMAD ha freddo", out: 12 },
       { type: "reach", target: "hub", text: "RAGGIUNGI IL BIONOMAD" },
-      { type: "bio", goal: "temp", out: 12, holdMs: 2000, text: "IL BIONOMAD HA FREDDO", hint: "Riscaldamento spento: gira TEMP verso il caldo e tieni il display tra 17 e 25 °C." }
+      { type: "bio", goal: "temp", out: 12, holdMs: 2000, text: "IL BIONOMAD HA FREDDO", hint: "In ufficio il riscaldamento si è spento." }
     ]
   },
   ufficio_capo: {
@@ -71,7 +71,7 @@ export const EVENTS = {
       { type: "place", target: "hub", text: "APPOGGIA IL BIONOMAD SULL'HUB" },
       { type: "notify", ms: 2600, text: "AL LAVORO", line: "11:50 · Il capo vuole vederti: il BIONOMAD deve essere smagliante" },
       { type: "reach", target: "hub", text: "RAGGIUNGI IL BIONOMAD" },
-      { type: "bio", goal: "air", text: "PULISCI IL BIONOMAD", hint: "C'è polvere sulle foglie: tieni premuto ARIA: la ventola la soffia via." },
+      { type: "bio", goal: "air", text: "PULISCI IL BIONOMAD", hint: "Le foglie sono coperte di polvere. La ventola la soffia via." },
       { type: "talk", target: "boss", text: "PARLA CON IL CAPO", line: "Ottimo lavoro: sembra appena uscito dalla serra!" }
     ]
   },
@@ -88,7 +88,7 @@ export const EVENTS = {
     description: "Entri in casa e il riscaldamento è acceso: abbassa la temperatura del BIONOMAD.",
     steps: [
       { type: "notify", ms: 1800, text: "SEI A CASA", line: "19:30 · In casa ci sono 28 °C: il riscaldamento è al massimo", out: 28 },
-      { type: "bio", goal: "temp", out: 28, holdMs: 2000, text: "FA CALDO: RAFFREDDA LO ZAINO", hint: "In casa ci sono 28 °C: gira TEMP verso il freddo e tieni il display tra 17 e 25 °C." }
+      { type: "bio", goal: "temp", out: 28, holdMs: 2000, text: "FA CALDO: RAFFREDDA LO ZAINO", hint: "In casa ci sono 28 °C: il riscaldamento è al massimo." }
     ]
   },
   // ---------------------------------------------------------------- EMERGENZA (molto rara)
@@ -112,7 +112,7 @@ export const TRAVEL_TASK_COUNT = [1, 1, 2];
 
 // ultima cura in ufficio, alle 18:30, prima di uscire: si sceglie quella meno fatta nella giornata
 export const OFFICE_TAILS = {
-  light: { lines: ["18:30 · Fine giornata: fuori è già buio"], text: "ACCENDI LA LUCE PRIMA DI USCIRE", hint: "Fuori è buio: gira la manopola LUCE fino alla fascia evidenziata." }
+  light: { lines: ["18:30 · Fine giornata: fuori è già buio"], text: "ACCENDI LA LUCE PRIMA DI USCIRE", hint: "Fuori è già buio e la pianta resterebbe senza luce." }
 };
 // v = variante di testo, estratta a inizio partita
 export function officeTail(goal, v = 0) {
@@ -128,8 +128,8 @@ export function officeTail(goal, v = 0) {
 
 // la notte, nella stessa scena di casa: a letto, poi il BIONOMAD ti sveglia
 export const NIGHT_LINES = {
-  water: { lines: ["03:12 · Il BIONOMAD ti sveglia: la terra è secca"], text: "IRRIGA IL BIONOMAD", hint: "La terra è secca: premi ACQUA una sola volta, in tempo." },
-  air: { lines: ["03:12 · Il BIONOMAD ti sveglia: l'aria nel vetro è viziata"], text: "ARIEGGIA IL BIONOMAD", hint: "L'aria nel vetro è viziata: tieni premuto ARIA finché il vetro non è pulito." }
+  water: { lines: ["03:12 · Il BIONOMAD ti sveglia: la terra è secca"], text: "IRRIGA IL BIONOMAD", hint: "La terra nel vaso è secca." },
+  air: { lines: ["03:12 · Il BIONOMAD ti sveglia: l'aria nel vetro è viziata"], text: "ARIEGGIA IL BIONOMAD", hint: "L'aria dentro il vetro è viziata." }
 };
 export function nightSteps(goal, v = 0) {
   const t = NIGHT_LINES[goal];
@@ -142,8 +142,8 @@ export function nightSteps(goal, v = 0) {
 
 // notifiche durante i tragitti
 export const TRAVEL_TASKS = {
-  water: { type: "bio", goal: "water", text: "IRRIGA IL BIONOMAD", line: "Il BIONOMAD ha bisogno di essere irrigato", lines: ["Il BIONOMAD ha bisogno di essere irrigato"], hint: "La terra è secca: premi ACQUA una sola volta, in tempo. Due volte la allaghi." },
-  air: { type: "bio", goal: "air", text: "ARIEGGIA IL BIONOMAD", line: "Il BIONOMAD ha bisogno di essere ventilato", lines: ["Il BIONOMAD ha bisogno di essere ventilato"], hint: "Smog e polvere nel vetro: tieni premuto ARIA finché il vetro non è pulito." }
+  water: { type: "bio", goal: "water", text: "IRRIGA IL BIONOMAD", line: "Il BIONOMAD ha bisogno di essere irrigato", lines: ["Il BIONOMAD ha bisogno di essere irrigato"], hint: "La terra nel vaso è secca." },
+  air: { type: "bio", goal: "air", text: "ARIEGGIA IL BIONOMAD", line: "Il BIONOMAD ha bisogno di essere ventilato", lines: ["Il BIONOMAD ha bisogno di essere ventilato"], hint: "Smog e polvere hanno sporcato il vetro." }
 };
 
 // RANDOM: notifica "il BIONOMAD ha bisogno di acqua / aria" in un momento a caso della giornata.
@@ -160,10 +160,10 @@ export function randomSteps(goal, v = 0, atHub = false) {
 export const EMERGENCY_CHANCE = 0.03;
 // cure a sorpresa durante la corsa verso casa (tre a caso)
 export const EMERGENCY_ACTIONS = [
-  { type: "bio", goal: "light", qteMs: 8000, text: "! ACCENDI LA LUCE", hint: "Subito: gira la manopola LUCE nella fascia giusta." },
-  { type: "bio", goal: "temp", out: 4, holdMs: 2000, timeoutMs: 18000, text: "! SCALDA LO ZAINO", hint: "Gira TEMP verso il caldo: 17–25 °C." },
-  { type: "bio", goal: "temp", out: 34, holdMs: 2000, timeoutMs: 18000, text: "! RAFFREDDA LO ZAINO", hint: "Gira TEMP verso il freddo: 17–25 °C." },
-  { type: "bio", goal: "water", timeoutMs: 18000, text: "! IRRIGA", hint: "Premi ACQUA una volta." },
-  { type: "bio", goal: "air", timeoutMs: 18000, text: "! ARIEGGIA", hint: "Tieni premuto ARIA." }
+  { type: "bio", goal: "light", qteMs: 8000, text: "! ACCENDI LA LUCE", hint: "La lampada si è spenta." },
+  { type: "bio", goal: "temp", out: 4, holdMs: 2000, timeoutMs: 18000, text: "! SCALDA LO ZAINO", hint: "La temperatura sta crollando." },
+  { type: "bio", goal: "temp", out: 34, holdMs: 2000, timeoutMs: 18000, text: "! RAFFREDDA LO ZAINO", hint: "Lo zaino si sta surriscaldando." },
+  { type: "bio", goal: "water", timeoutMs: 18000, text: "! IRRIGA", hint: "La terra si è seccata." },
+  { type: "bio", goal: "air", timeoutMs: 18000, text: "! ARIEGGIA", hint: "Il vetro si è riempito di smog." }
 ];
 

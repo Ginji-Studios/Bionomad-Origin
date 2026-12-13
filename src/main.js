@@ -6,6 +6,11 @@ import { setupTouchControls } from "./input/TouchControls.js";
 import { PlantSensors } from "./input/PlantSensors.js";
 import { filmOverlay, bandBackdrop } from "./ui/film.js";
 import { filmLook } from "./art/filmLook.js";
+import { installBrand } from "./art/brand.js";
+
+// palette della presentazione biodom+ su tutto quello che Phaser colora (riempimenti, linee,
+// testi, sfondi, tinte): i colori scritti nelle scene vengono riportati sulle rampe del brand
+installBrand(Phaser);
 
 // stile del riferimento OVUNQUE: ogni disegno che diventa texture (personaggi, zaino, oggetti,
 // illustrazioni, crediti, tutorial) passa dalla palette smorzata + grana prima di entrare nel gioco.
@@ -18,12 +23,40 @@ Phaser.Textures.TextureManager.prototype.addCanvas = function (key, source, skip
   if (source && !thin && !String(key).startsWith("__") && !source._noFilm) filmLook(source, source._filmOpts);
   return addCanvas0.call(this, key, source, skipCache);
 };
+// anche le immagini caricate (foto della home, schede delle città, disegni in png) passano dal brand
+const addImage0 = Phaser.Textures.TextureManager.prototype.addImage;
+Phaser.Textures.TextureManager.prototype.addImage = function (key, source, dataSource) {
+  // le illustrazioni della presentazione (brand_…) restano nei loro colori veri
+  if (source && source.width >= 48 && source.height >= 48 && !String(key).startsWith("__") && !String(key).startsWith("brand_") && !dataSource) {
+    try {
+      const c = document.createElement("canvas");
+      c.width = source.width;
+      c.height = source.height;
+      c.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0);
+      filmLook(c, { grain: 8 });
+      return addCanvas0.call(this, key, c);
+    } catch {
+      // immagine non leggibile (origine diversa): resta com'è
+    }
+  }
+  return addImage0.call(this, key, source, dataSource);
+};
 
 const game = new Phaser.Game({
   ...gameConfig,
   parent: "game"
 });
 window.game = game;
+// Phaser è trasparente per lasciar vedere la via 3D sotto: tutte le altre scene
+// (tranne la pausa, che sta sopra a un'altra) si ridanno il colore di fondo di sempre
+game.events.once("ready", () => {
+  for (const s of game.scene.scenes) {
+    const key = s.sys.settings.key;
+    // la strada e il tutorial hanno sotto la via 3D: niente fondo pieno
+    if (["TravelScene", "PauseScene", "TutorialScene", "EventScene", "IntroScene", "OutroScene", "EndScene"].includes(key)) continue;
+    s.sys.events.on("create", () => s.cameras.main.setBackgroundColor("#10342B"));
+  }
+});
 // grana e bande di luce sopra tutto il gioco (stile del riferimento)
 game.events.once("ready", () => filmOverlay(game.canvas));
 // trama sfocata nelle bande ai lati del gioco

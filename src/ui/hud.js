@@ -5,12 +5,14 @@ import { addHiRes } from "../art/hires.js";
 import { npcKey, WALK_FRAMES } from "../art/people.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 
-// nuovo stile (illustrazione piatta): carte chiare, inchiostro blu notte, accento giallo.
-// c0 = carta, c1 = carta in ombra, c2 = evidenziato, c3 = linee e testi secondari, c4 = inchiostro
-export const C = { c0: 0xe6e9e5, c1: 0xd7dbd6, c2: 0xc6ccc6, c3: 0x8c9893, c4: 0x2e4350 };
-export const HEX = { c0: "#E6E9E5", c1: "#D7DBD6", c2: "#C6CCC6", c3: "#55605F", c4: "#2E4350" };
-export const Y_ACCENT = 0x7d909f;
-export const FONT = '"Roboto Mono", ui-monospace, Menlo, monospace';
+// stile della presentazione biodom+: carta crema, inchiostro verde bosco, lime per evidenziare,
+// corallo per l'accento. c0 = carta, c1 = carta in ombra, c2 = evidenziato, c3 = linee e testi
+// secondari, c4 = inchiostro
+export const C = { c0: 0xefeee2, c1: 0xe3e89c, c2: 0x9cbc8a, c3: 0x5d9478, c4: 0x10342b };
+export const HEX = { c0: "#EFEEE2", c1: "#E3E89C", c2: "#9CBC8A", c3: "#2F6B58", c4: "#10342B" };
+export const Y_ACCENT = 0xe8604b;
+// grottesco pesante come nei titoli della presentazione
+export const FONT = '"Archivo", "Helvetica Neue", Arial, sans-serif';
 export const VIEW = { w: 1280, h: 800 };
 
 export function txt(scene, x, y, s, { size = 22, color = HEX.c4, origin = 0, wrap, align = "left", weight = "400", depth } = {}) {
@@ -544,13 +546,13 @@ export function ditherTitle(scene, x, y, text, { size = 44, origin = 0, depth } 
     const lines = text.split("\n");
     const c = document.createElement("canvas");
     const m = c.getContext("2d", { willReadFrequently: true });
-    m.font = `bold ${size}px "Roboto Mono", ui-monospace, monospace`;
+    m.font = `bold ${size}px "Archivo", Arial, sans-serif`;
     const w = Math.ceil(Math.max(...lines.map((l) => m.measureText(l).width))) + 12;
     const lh = Math.round(size * 1.25);
     c.width = w;
     c.height = lh * lines.length + 10;
     const g = c.getContext("2d", { willReadFrequently: true });
-    g.font = `bold ${size}px "Roboto Mono", ui-monospace, monospace`;
+    g.font = `bold ${size}px "Archivo", Arial, sans-serif`;
     g.textBaseline = "top";
     // titolo pulito: inchiostro blu notte, nessun retino
     lines.forEach((l, i) => {

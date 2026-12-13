@@ -4,12 +4,14 @@ import { loadPosters } from "../ui/posters.js";
 import { registerPeople } from "../art/people.js";
 import { FONT, HEX, txt } from "../ui/hud.js";
 import { preload25 } from "../art/o25.js";
+import { preloadMenuArt } from "../art/menuArt.js";
+import { getStreet3D } from "../world/street3d.js";
 
-// il font Roboto Mono arriva da Google Fonts (index.html); se il tablet è offline
+// i font (Archivo per i testi, Roboto Mono di riserva) arrivano da Google Fonts (index.html); se il tablet è offline
 // si usa il monospace di sistema dopo al massimo 3 secondi
 async function loadFont() {
   try {
-    await Promise.race([document.fonts.load('400 24px "Roboto Mono"'), new Promise((r) => setTimeout(r, 3000))]);
+    await Promise.race([Promise.all([document.fonts.load('400 24px "Archivo"'), document.fonts.load('800 24px "Archivo"'), document.fonts.load('expanded 900 24px "Archivo"'), document.fonts.load('400 24px "Roboto Mono"')]), new Promise((r) => setTimeout(r, 3000))]);
   } catch (error) {
     console.warn("Font non caricato, uso il monospace di sistema", error);
   }
@@ -23,6 +25,8 @@ export class PreloadScene extends Phaser.Scene {
   // fondali e personaggio del nuovo stile 2.5D (immagini in public/assets/o25)
   preload() {
     preload25(this);
+    // illustrazioni della presentazione per la home e i crediti
+    preloadMenuArt(this);
   }
 
   async create() {
@@ -34,6 +38,8 @@ export class PreloadScene extends Phaser.Scene {
     registerPeople(this);
     await loadLogos(this);
     await loadPosters(this);
+    // la via 3D di Milano si costruisce adesso, durante il caricamento (serve anche al personaggio della home)
+    getStreet3D("milano");
     this.scene.start("MenuScene");
   }
 }

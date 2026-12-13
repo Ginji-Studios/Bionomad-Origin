@@ -14,7 +14,7 @@ import { snowfall } from "../world/snow.js";
 import { careWithPack } from "../entities/packGesture.js";
 import { alertCue, controls, fadeIn, goTo, toast, VIEW } from "../ui/hud.js";
 import { Hero25 } from "../entities/Hero25.js";
-import { buildStreet25, floorCircle, FEET25 } from "../art/o25.js";
+import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
 import { actChip, airBox, cityChip, goalChip, placePill } from "../ui/hud25.js";
 
 const FEET = 764;
@@ -45,31 +45,39 @@ export class TravelScene extends Phaser.Scene {
     this.time_ = dayTime(this.run);
     setAmbient(this.time_ === "night" ? "night" : "city");
 
-    // strada 2.5D: il monumento di questa tappa in parallasse, marciapiede e lampioni in primo piano
-    this.street = buildStreet25(this, this.origin.id, this.run.index);
-    this.worldW = this.street.worldW;
-    this.cameras.main.setBounds(0, 0, this.worldW, VIEW.h);
-    // di sera la stessa scena, più scura
-    if (this.time_ === "night") this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x161c26, 0.38).setOrigin(0).setScrollFactor(0).setDepth(30);
+    // via 3D "Stampa arancio": questo tragitto è un tratto della via, dal luogo dell'ultimo evento
+    // al prossimo (casa → bus → ufficio → Duomo → Porta Nuova). La logica resta in pixel: 40 px = 1 m.
+    this.st = getStreet3D(this.origin.id);
+    this.view3d = mount3D(this.game, this.st);
+    const fromLoc = this.run.lastLocation ?? "home";
+    this.fromM = LOC_X[fromLoc] ?? LOC_X.home;
+    this.toM = this.dest.location === "home" ? LOC_X.homeEnd : LOC_X[this.dest.location] ?? LOC_X.homeEnd;
+    if (Math.abs(this.toM - this.fromM) < 6) this.toM = Math.min(LOC_X.homeEnd, this.fromM + 24);
+    this.back = this.toM < this.fromM;
+    this.worldW = Math.round(Math.abs(this.toM - this.fromM) * PX_PER_M) + 420 + 170;
+    this.st.setLeg(this.fromM, this.toM);
+    this.events.once("shutdown", () => this.view3d.hide());
+    this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
+    // di sera la stessa via, più scura
+    if (this.time_ === "night") this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x1a1208, 0.42).setOrigin(0).setScrollFactor(0).setDepth(30);
     this.passers = [];
     this.warm = [];
-    // a fine giornata si torna a casa: all'andata si esce verso destra, al ritorno si cammina verso sinistra
-    this.back = this.finished;
     const startX = this.back ? this.worldW - 420 : 420;
-    this.player = new Hero25(this, startX, FEET25, { sound: true, depth: 500, speed: 250 });
+    // il personaggio della logica è invisibile: quello che si vede è l'omino disegnato della via 3D
+    this.player = new Hero25(this, startX, 0, { sound: true, depth: 500, speed: 224 });
+    this.player.img.setVisible(false);
+    this.player.shadow.setVisible(false);
+    this.player.minX = 60;
     this.player.maxX = this.worldW - 60;
-    if (this.back) {
-      this.player.facing = -1;
-      this.player.img.scaleX = -1;
-    }
-    const screenX = this.back ? VIEW.w - 460 : 460;
-    this.cameras.main.setScroll(Phaser.Math.Clamp(startX - screenX, 0, this.worldW - VIEW.w), 0);
-    smoothFollow(this, this.player, screenX);
-
+    this.player.screen = () => {
+      const p = this.st.project(this.meters(), 2.6);
+      return { x: p.x * VIEW.w, y: p.y * VIEW.h };
+    };
+    if (this.back) this.player.facing = -1;
     this.goalX = this.back ? 170 : this.worldW - 170;
-    this.mark = floorCircle(this, this.goalX);
+    this.mark = { setActive() {} };
 
-    // HUD dei mockup
+    // HUD nello stile del prototipo (carta, china, ombra azzurra)
     cityChip(this, NAME25[this.origin.id] ?? "MILANO");
     this.place = placePill(this);
     this.o2 = airBox(this, this.origin.pm25);
@@ -94,6 +102,12 @@ export class TravelScene extends Phaser.Scene {
     this.pad = controls(this, { action: false });
     this.pad.highlight(false);
     this.input.keyboard.on("keydown-ESC", () => goTo(this, "MenuScene"));
+  }
+
+  // posizione sulla via (metri) dalla x della logica
+  meters() {
+    const px = this.player.x;
+    return this.back ? this.fromM - (this.worldW - 420 - px) / PX_PER_M : this.fromM + (px - 420) / PX_PER_M;
   }
 
   // il passante si ferma, si gira verso lo zaino, lo annaffia e la pianta rilascia ossigeno
@@ -158,8 +172,7 @@ export class TravelScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this.player) return;
-    // un fotogramma di preparazione per volta
-    this.street?.update(this.cameras.main.scrollX);
+    this.view3d?.sync();
     if (this.warm?.length) {
       const g = this.warm[0];
       if (g.next().done) this.warm.shift();
@@ -183,6 +196,7 @@ export class TravelScene extends Phaser.Scene {
     });
     if (this.done) {
       this.o2.set(this.oxygen, time);
+      this.st.frame(Math.min(delta, 50) / 1000, this.meters(), 0);
       return;
     }
     this.bioKeys(delta);
@@ -222,9 +236,12 @@ export class TravelScene extends Phaser.Scene {
     this.pad.highlight(nearGoal);
     this.act.setOn(nearGoal);
     this.tasks.setDist(Math.abs(this.goalX - this.player.x) / 40);
-    const sx = this.cameras.main.scrollX;
-    this.street.update(sx);
-    if (this.street.landmarkOnScreen(sx)) this.place.show(this.street.landmark.name);
+    const m = this.meters();
+    // agli incroci si rallenta, come nel prototipo
+    this.player.speed = this.st.atCrossing(m) ? 116 : 224;
+    this.st.frame(Math.min(delta, 50) / 1000, m, this.player.vx / PX_PER_M);
+    const pl = this.st.placeAt(m);
+    if (pl) this.place.show(pl.name);
 
     if (this.oxygen <= 0) {
       this.done = true;
@@ -232,6 +249,7 @@ export class TravelScene extends Phaser.Scene {
       PlantSensors.send("L"); // buzzer: partita persa
       Sfx.gameOver();
       toast(this, "OSSIGENO ESAURITO", { duration: 3000 });
+      this.st.faint();
       this.player.faint(() => this.time.delayedCall(900, () => goTo(this, "EndScene", { result: "lose" })));
       return;
     }

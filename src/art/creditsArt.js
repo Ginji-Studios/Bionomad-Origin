@@ -174,195 +174,88 @@ export function productArt(scene, kind, w, h) {
 }
 
 // ---------------------------------------------------------------- ritratti del team
-const HAIR = (t) => (t > 0.8 ? "#D9CBA6" : t > 0.5 ? "#7A5A44" : t > 0.33 ? "#5B4334" : t > 0.2 ? "#4A372C" : "#24252B");
-const TOP = (t) => ["#2E4350", "#46566E", "#6E7B8E", "#8C9893", "#C3C6CA", "#DEDAD1"][Math.min(5, Math.floor((1 - t) * 6))];
+// Stile del gioco: forme piene a tratto di china, colori della presentazione, grana da stampa.
+// Ogni scheda ha il fondo di un colore del brand con lo skyline in silhouette.
+const INK = "#16080F";
+const BR = { teal: "#003F3A", night: "#16080F", cream: "#EEEBDF", lime: "#E9EA9F", coral: "#FF6B5A", mint: "#D7EAC6", slate: "#7B969A", sage: "#5D9478" };
+const SKIN = "#F7C6B6", SKIN_D = "#EE9F8A";
+const BLOND = "#EBDB96", BROWN = "#5A3626", DARK = "#2A1A14";
+// aspetto di ogni persona del team (stesso ordine di TEAM_NAMES)
+const CREW = [
+  { bg: BR.teal, sky: BR.sage, hair: BLOND, top: BR.slate, earrings: true },                                // Claudia
+  { bg: BR.lime, sky: BR.mint, hair: DARK, top: BR.teal },                                                   // Federico
+  { bg: BR.coral, sky: "#E2503F", hair: BROWN, top: BR.sage, cap: BR.teal, tuft: BR.coral },                // Anouk
+  { bg: BR.cream, sky: BR.mint, hair: BROWN, top: BR.lime },                                                 // Serena
+  { bg: BR.teal, sky: BR.sage, hair: BLOND, tips: "#E0559C", top: BR.teal, stripes: BR.cream },             // Francesca: bionda con le punte fucsia
+  { bg: BR.lime, sky: BR.mint, hair: DARK, top: BR.cream, overalls: BR.teal }                                // Marta
+];
 
 export function teamBust(scene, i, w = 176, h = 186) {
   const key = `cr_team_${i}_${w}_${h}`;
   if (scene.textures.exists(key)) return key;
-  const o = TEAM_LOOK[i];
+  const o = { ...TEAM_LOOK[i], ...CREW[i] };
   const [c, X] = canvas(w, h);
-  backdrop(X, w, h, false);
-  const cx = w / 2;
-  const hy = h * 0.42; // centro della testa
-  // Francesca (shatush): castano un po' più chiaro
-  const hair = o.hairC ?? (o.balayage ? "#9A7559" : HAIR(o.hairTone ?? 0.3));
-  const skin = "#EBD3BF";
-  const skinD = "#D9BBA3";
-  const top = o.sweaterColor ?? TOP(o.top ?? 0.4);
-  // capelli dietro (lunghi)
-  if (o.hair === "long") {
-    X.fillStyle = hair;
-    X.beginPath();
-    X.moveTo(cx - 40, hy - 10);
-    X.quadraticCurveTo(cx - 46, hy + 60, cx - 36, hy + 78);
-    X.lineTo(cx + 36, hy + 78);
-    X.quadraticCurveTo(cx + 46, hy + 60, cx + 40, hy - 10);
-    X.closePath();
-    X.fill();
-    if (o.balayage) {
-      // punte fucsia piene: sfumatura corta, così non resta una fascia grigia a metà
-      const g = X.createLinearGradient(0, hy + 26, 0, hy + 78);
-      g.addColorStop(0, "rgba(217,79,154,0)");
-      g.addColorStop(0.3, "#D94F9A");
-      g.addColorStop(1, "#D94F9A");
-      X.fillStyle = g;
-      X.fill();
+  const cx = w / 2, hy = h * 0.44;
+  const LW = 2.6;
+  // forma piena con il contorno a china
+  const sh = (fill, draw, lw = LW) => { X.beginPath(); draw(); if (fill) { X.fillStyle = fill; X.fill(); } if (lw) { X.strokeStyle = INK; X.lineWidth = lw; X.stroke(); } };
+  // fondo: colore del brand e skyline in silhouette
+  X.fillStyle = o.bg;
+  X.fillRect(0, 0, w, h);
+  X.fillStyle = o.sky;
+  [[0.02, 0.5, 0.13], [0.16, 0.36, 0.09], [0.27, 0.56, 0.15], [0.62, 0.42, 0.1], [0.74, 0.3, 0.07], [0.82, 0.52, 0.18]].forEach(([x, t, bw]) => X.fillRect(x * w, t * h, bw * w, h));
+  X.fillRect(0.76 * w, 0.18 * h, 2, 0.12 * h);
+  // capelli lunghi dietro
+  if (o.hair_ !== false && TEAM_LOOK[i].hair === "long") {
+    sh(o.hair, () => { X.moveTo(cx - 40, hy - 10); X.quadraticCurveTo(cx - 48, hy + 60, cx - 36, hy + 80); X.lineTo(cx + 36, hy + 80); X.quadraticCurveTo(cx + 48, hy + 60, cx + 40, hy - 10); X.closePath(); });
+    if (o.tips) {
+      X.save(); X.beginPath(); X.moveTo(cx - 40, hy - 10); X.quadraticCurveTo(cx - 48, hy + 60, cx - 36, hy + 80); X.lineTo(cx + 36, hy + 80); X.quadraticCurveTo(cx + 48, hy + 60, cx + 40, hy - 10); X.closePath(); X.clip();
+      X.fillStyle = o.tips; X.beginPath(); X.moveTo(0, hy + 52); for (let x = 0; x <= w; x += 8) X.lineTo(x, hy + 48 + ((x / 8) % 2) * 8); X.lineTo(w, h); X.lineTo(0, h); X.fill();
+      X.restore();
+      sh(null, () => { X.moveTo(cx - 40, hy - 10); X.quadraticCurveTo(cx - 48, hy + 60, cx - 36, hy + 80); X.lineTo(cx + 36, hy + 80); X.quadraticCurveTo(cx + 48, hy + 60, cx + 40, hy - 10); });
     }
   }
   // busto
-  X.fillStyle = top;
-  X.beginPath();
-  X.moveTo(cx - 70, h);
-  X.quadraticCurveTo(cx - 66, hy + 62, cx - 20, hy + 56);
-  X.lineTo(cx + 20, hy + 56);
-  X.quadraticCurveTo(cx + 66, hy + 62, cx + 70, h);
-  X.closePath();
-  X.fill();
-  if (o.stripes) {
-    X.save();
-    X.clip();
-    X.fillStyle = "#E6E9E5";
-    for (let y = hy + 66; y < h; y += 14) X.fillRect(0, y, w, 6);
-    X.restore();
-  }
-  if (o.overalls) {
-    X.fillStyle = "#4C6787";
-    X.fillRect(cx - 28, hy + 74, 56, h);
-    X.fillRect(cx - 34, hy + 56, 10, 30);
-    X.fillRect(cx + 24, hy + 56, 10, 30);
-  }
-  if (o.vest) {
-    X.fillStyle = "#2E4350";
-    X.fillRect(cx - 62, hy + 70, 30, h);
-    X.fillRect(cx + 32, hy + 70, 30, h);
-  }
-  // collo e sciarpa gialla (il segno del gioco)
-  X.fillStyle = skinD;
-  X.fillRect(cx - 9, hy + 30, 18, 28);
-  X.fillStyle = "#7D909F";
-  X.beginPath();
-  X.ellipse(cx, hy + 58, 30, 9, 0, 0, 7);
-  X.fill();
-  // testa
-  X.fillStyle = skin;
-  X.beginPath();
-  X.ellipse(cx, hy, 30, 36, 0, 0, 7);
-  X.fill();
-  X.fillStyle = skinD;
-  X.beginPath();
-  X.ellipse(cx - 30, hy + 4, 6, 9, 0, 0, 7);
-  X.ellipse(cx + 30, hy + 4, 6, 9, 0, 0, 7);
-  X.fill();
-  if (o.earrings) {
-    X.fillStyle = "#7D909F";
-    X.beginPath();
-    X.arc(cx - 31, hy + 15, 3, 0, 7);
-    X.arc(cx + 31, hy + 15, 3, 0, 7);
-    X.fill();
-  }
-  if (o.beard) {
-    X.fillStyle = hair;
-    X.beginPath();
-    X.moveTo(cx - 28, hy + 4);
-    X.quadraticCurveTo(cx - 26, hy + 40, cx, hy + 40);
-    X.quadraticCurveTo(cx + 26, hy + 40, cx + 28, hy + 4);
-    X.quadraticCurveTo(cx, hy + 22, cx - 28, hy + 4);
-    X.fill();
-  }
+  const bust = () => { X.moveTo(cx - 72, h + 4); X.quadraticCurveTo(cx - 68, hy + 62, cx - 20, hy + 56); X.lineTo(cx + 20, hy + 56); X.quadraticCurveTo(cx + 68, hy + 62, cx + 72, h + 4); X.closePath(); };
+  sh(o.top, bust);
+  if (o.stripes) { X.save(); X.beginPath(); bust(); X.clip(); X.fillStyle = o.stripes; for (let y = hy + 68; y < h; y += 14) X.fillRect(0, y, w, 6); X.restore(); sh(null, bust); }
+  if (o.overalls) { sh(o.overalls, () => X.rect(cx - 28, hy + 76, 56, h)); sh(o.overalls, () => X.rect(cx - 34, hy + 58, 9, 30)); sh(o.overalls, () => X.rect(cx + 25, hy + 58, 9, 30)); sh(BR.lime, () => X.arc(cx, hy + 94, 4, 0, 7), 1.6); }
+  // collo e colletto
+  sh(SKIN_D, () => X.rect(cx - 9, hy + 28, 18, 30));
+  sh(BR.cream, () => X.ellipse(cx, hy + 58, 26, 7, 0, 0, 7), 2);
+  // testa e orecchie
+  sh(SKIN, () => X.ellipse(cx - 30, hy + 4, 6, 9, 0, 0, 7));
+  sh(SKIN, () => X.ellipse(cx + 30, hy + 4, 6, 9, 0, 0, 7));
+  sh(SKIN, () => X.ellipse(cx, hy, 30, 36, 0, 0, 7));
+  if (o.earrings) { sh(BR.coral, () => X.arc(cx - 31, hy + 16, 3.4, 0, 7), 1.6); sh(BR.coral, () => X.arc(cx + 31, hy + 16, 3.4, 0, 7), 1.6); }
+  if (TEAM_LOOK[i].beard) sh(o.hair, () => { X.moveTo(cx - 29, hy + 2); X.quadraticCurveTo(cx - 27, hy + 42, cx, hy + 42); X.quadraticCurveTo(cx + 27, hy + 42, cx + 29, hy + 2); X.quadraticCurveTo(cx + 14, hy + 16, cx, hy + 16); X.quadraticCurveTo(cx - 14, hy + 16, cx - 29, hy + 2); X.closePath(); });
   // capelli sopra
-  X.fillStyle = hair;
-  X.beginPath();
-  X.moveTo(cx - 32, hy + 2);
-  X.quadraticCurveTo(cx - 36, hy - 42, cx, hy - 40);
-  X.quadraticCurveTo(cx + 36, hy - 42, cx + 32, hy + 2);
-  X.quadraticCurveTo(cx + 18, hy - 22, cx - 4, hy - 20);
-  X.quadraticCurveTo(cx - 22, hy - 18, cx - 32, hy + 2);
-  X.fill();
-  if (o.hair === "manbun") {
-    X.beginPath();
-    X.arc(cx, hy - 44, 12, 0, 7);
-    X.fill();
+  sh(o.hair, () => { X.moveTo(cx - 32, hy + 2); X.quadraticCurveTo(cx - 37, hy - 43, cx, hy - 41); X.quadraticCurveTo(cx + 37, hy - 43, cx + 32, hy + 2); X.quadraticCurveTo(cx + 18, hy - 22, cx - 4, hy - 21); X.quadraticCurveTo(cx - 22, hy - 19, cx - 32, hy + 2); X.closePath(); });
+  if (TEAM_LOOK[i].hair === "manbun") sh(o.hair, () => X.arc(cx, hy - 46, 12, 0, 7));
+  if (TEAM_LOOK[i].frontLocks || TEAM_LOOK[i].earLocks) for (const s2 of [-1, 1]) sh(o.hair, () => { X.moveTo(cx + s2 * 30, hy - 6); X.quadraticCurveTo(cx + s2 * 37, hy + 20, cx + s2 * 28, hy + 34); X.lineTo(cx + s2 * 24, hy + 4); X.closePath(); }, 2);
+  if (o.cap) {
+    sh(o.cap, () => { X.moveTo(cx - 34, hy - 12); X.quadraticCurveTo(cx - 34, hy - 50, cx, hy - 50); X.quadraticCurveTo(cx + 34, hy - 50, cx + 34, hy - 12); X.closePath(); });
+    sh(o.cap, () => X.rect(cx - 40, hy - 17, 80, 7));
+    if (o.tuft) sh(o.tuft, () => { X.moveTo(cx - 30, hy - 10); X.quadraticCurveTo(cx - 14, hy - 15, cx - 4, hy - 6); X.quadraticCurveTo(cx - 18, hy - 4, cx - 24, hy + 4); X.closePath(); }, 2);
   }
-  if (o.frontLocks || o.earLocks) {
-    X.beginPath();
-    X.moveTo(cx - 30, hy - 6);
-    X.quadraticCurveTo(cx - 36, hy + 20, cx - 28, hy + 34);
-    X.lineTo(cx - 24, hy + 4);
-    X.fill();
-    X.beginPath();
-    X.moveTo(cx + 30, hy - 6);
-    X.quadraticCurveTo(cx + 36, hy + 20, cx + 28, hy + 34);
-    X.lineTo(cx + 24, hy + 4);
-    X.fill();
-  }
-  if (o.hat === "cap") {
-    X.fillStyle = "#2E4350";
-    X.beginPath();
-    X.moveTo(cx - 34, hy - 12);
-    X.quadraticCurveTo(cx - 34, hy - 48, cx, hy - 48);
-    X.quadraticCurveTo(cx + 34, hy - 48, cx + 34, hy - 12);
-    X.closePath();
-    X.fill();
-    X.fillRect(cx - 40, hy - 16, 80, 7);
-    if (o.tuft) {
-      X.fillStyle = "#B4553F"; // ciuffo rosso: resta com'era
-      X.beginPath();
-      X.moveTo(cx - 30, hy - 10);
-      X.quadraticCurveTo(cx - 14, hy - 14, cx - 4, hy - 6);
-      X.quadraticCurveTo(cx - 18, hy - 4, cx - 24, hy + 4);
-      X.fill();
-    }
-  }
-  // viso: occhi, sopracciglia, naso, bocca
-  X.fillStyle = "#2E4350";
-  X.beginPath();
-  X.ellipse(cx - 11, hy + 2, 3, 3.6, 0, 0, 7);
-  X.ellipse(cx + 11, hy + 2, 3, 3.6, 0, 0, 7);
-  X.fill();
-  X.strokeStyle = o.hairTone > 0.8 ? "#9A8A6A" : hair;
-  X.lineWidth = 2.5;
-  X.beginPath();
-  X.moveTo(cx - 17, hy - 8);
-  X.lineTo(cx - 6, hy - 9);
-  X.moveTo(cx + 6, hy - 9);
-  X.lineTo(cx + 17, hy - 8);
-  X.stroke();
-  X.strokeStyle = skinD;
-  X.lineWidth = 2;
-  X.beginPath();
-  X.moveTo(cx, hy + 4);
-  X.quadraticCurveTo(cx + 4, hy + 12, cx - 1, hy + 13);
-  X.stroke();
-  if (o.beard) {
-    // bocca che si vede tra i baffi e la barba
-    X.fillStyle = "#C98A76";
-    X.beginPath();
-    X.moveTo(cx - 8, hy + 20);
-    X.quadraticCurveTo(cx, hy + 18, cx + 8, hy + 20);
-    X.quadraticCurveTo(cx, hy + 27, cx - 8, hy + 20);
-    X.fill();
-  } else {
-    X.strokeStyle = "#B97E6A";
-    X.lineWidth = 2.5;
-    X.beginPath();
-    X.moveTo(cx - 7, hy + 21);
-    X.quadraticCurveTo(cx, hy + 25, cx + 7, hy + 21);
-    X.stroke();
-  }
-  if (o.glasses) {
-    X.strokeStyle = "#2E4350";
-    X.lineWidth = 2.5;
-    X.beginPath();
-    X.arc(cx - 11, hy + 2, 9, 0, 7);
-    X.moveTo(cx + 20, hy + 2);
-    X.arc(cx + 11, hy + 2, 9, 0, 7);
-    X.moveTo(cx - 2, hy + 1);
-    X.lineTo(cx + 2, hy + 1);
-    X.stroke();
-  }
-  // tratti distintivi che restano com'erano: biondo di Claudia, ciuffo rosso, punte fucsia di Francesca
-  c._filmOpts = { protect: [[0xd9, 0xcb, 0xa6, 40], [0xb4, 0x55, 0x3f, 40]], keepHue: [[275, 360], [0, 22]] };
+  // viso
+  X.fillStyle = INK;
+  X.beginPath(); X.ellipse(cx - 11, hy + 2, 3, 3.8, 0, 0, 7); X.ellipse(cx + 11, hy + 2, 3, 3.8, 0, 0, 7); X.fill();
+  X.strokeStyle = o.hair === BLOND ? "#B99A55" : o.hair; X.lineWidth = 3;
+  X.beginPath(); X.moveTo(cx - 17, hy - 8); X.lineTo(cx - 6, hy - 10); X.moveTo(cx + 6, hy - 10); X.lineTo(cx + 17, hy - 8); X.stroke();
+  X.strokeStyle = SKIN_D; X.lineWidth = 2.2;
+  X.beginPath(); X.moveTo(cx, hy + 4); X.quadraticCurveTo(cx + 5, hy + 12, cx - 1, hy + 13); X.stroke();
+  if (TEAM_LOOK[i].beard) sh(BR.coral, () => { X.moveTo(cx - 8, hy + 22); X.quadraticCurveTo(cx, hy + 19, cx + 8, hy + 22); X.quadraticCurveTo(cx, hy + 29, cx - 8, hy + 22); X.closePath(); }, 1.6);
+  else { X.strokeStyle = INK; X.lineWidth = 2.4; X.beginPath(); X.moveTo(cx - 7, hy + 21); X.quadraticCurveTo(cx, hy + 26, cx + 7, hy + 21); X.stroke(); }
+  if (TEAM_LOOK[i].glasses) { X.strokeStyle = INK; X.lineWidth = 2.6; X.beginPath(); X.arc(cx - 11, hy + 2, 9, 0, 7); X.moveTo(cx + 20, hy + 2); X.arc(cx + 11, hy + 2, 9, 0, 7); X.moveTo(cx - 2, hy + 1); X.lineTo(cx + 2, hy + 1); X.stroke(); }
+  // guance
+  X.fillStyle = "rgba(255,107,90,0.35)"; X.beginPath(); X.ellipse(cx - 18, hy + 14, 5, 3, 0, 0, 7); X.ellipse(cx + 18, hy + 14, 5, 3, 0, 0, 7); X.fill();
+  // grana da stampa, nei colori veri della presentazione (niente secondo passaggio di palette)
+  const g = c.getContext("2d", { willReadFrequently: true }), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  let sd = 4242 + i;
+  for (let k = 0; k < d.length; k += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - 0.5) * 22; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+  g.putImageData(im, 0, 0);
+  c._noFilm = true;
   addHiRes(scene, key, c, S);
   return key;
 }

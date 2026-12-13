@@ -107,7 +107,7 @@ export class Walker {
     const x = Math.round(img.x);
     const y = Math.round(img.y - img.displayHeight - 18);
     const label = sign >= 0 ? "O₂+" : "O₂−";
-    const t = sc.add.text(0, 0, label, { fontFamily: '"Roboto Mono", monospace', fontSize: "22px", fontStyle: "500", color: sign >= 0 ? "#1C2839" : "#F1F0ED" }).setOrigin(0.5);
+    const t = sc.add.text(0, 0, label, { fontFamily: '"Archivo", Arial, sans-serif', fontSize: "22px", fontStyle: "500", color: sign >= 0 ? "#1C2839" : "#F1F0ED" }).setOrigin(0.5);
     const bg = sc.add.rectangle(0, 0, t.width + 16, t.height + 6, sign >= 0 ? 0xf1f0ed : 0x1c2839, 1).setStrokeStyle(2, 0xf1f0ed);
     const c = sc.add.container(x, y, [bg, t]).setDepth(1550).setScrollFactor(img.scrollFactorX).setAlpha(0);
     sc.tweens.add({ targets: c, alpha: 1, y: y - 10, duration: 220, ease: "Sine.easeOut" });

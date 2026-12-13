@@ -8,7 +8,7 @@ import Phaser from "../phaser.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Sfx } from "../systems/Sfx.js";
-import { BRAND, C, HEX, txt, VIEW, Y_ACCENT } from "./hud.js";
+import { BRAND, C, FONT, HEX, txt, VIEW, Y_ACCENT } from "./hud.js";
 import { grain } from "../world/city.js";
 import { addHiRes } from "../art/hires.js";
 
@@ -407,7 +407,7 @@ export class BioPanel {
     let hint = step.hint;
     if (goal === "need") {
       goal = Math.random() < 0.5 ? "water" : "air";
-      hint = goal === "water" ? "La terra è secca: premi ACQUA una volta, parte l'irrigazione interna." : "L'aria nel vetro è viziata: tieni premuto ARIA finché il vetro non è pulito.";
+      hint = goal === "water" ? "La terra nel vaso è secca." : "L'aria dentro il vetro è viziata.";
     }
     this.step = { ...step, goal, hint };
     this.emergency = emergency;
@@ -433,6 +433,12 @@ export class BioPanel {
     // quick time event dei pulsanti: si conta da qui quante volte vengono premuti
     this.presses0 = { irr: Bionomad.pulse.irrPresses, air: Bionomad.pulse.airPresses };
     this.qte = step.qteMs ?? step.timeoutMs ?? (goal === "water" || goal === "air" ? 10000 : null);
+    // con la via 3D sotto (strada, interni): niente zaino a tutto schermo, si vede il personaggio
+    // che usa il BIONOMAD e la scheda in alto
+    if (scene.st) {
+      this.show3d();
+      return;
+    }
 
     const ctx = scene.bioContext ?? { kind: "street", night: false };
     scene.tasks?.setDark?.(ctx.night || (goal === "light" && step.qteMs));
@@ -572,7 +578,173 @@ export class BioPanel {
       dial(BTN.temp.x, BTN.temp.y, 160, 120, (p) => (p.x >= BTN.temp.x ? 1 : -1), "knob", "knobDir");
   }
 
+  // ---------------------------------------------------------------- vista 3D
+  careVals() {
+    const s = Bionomad.state;
+    const goal = this.step?.goal;
+    // il personaggio fa il gesto solo quando lo fa il giocatore: ACQUA = un tocco, ARIA = tenuto,
+    // manopole = mentre girano
+    const n = Bionomad.pulse.irrPresses;
+    const tap = this._irrSeen != null && n > this._irrSeen;
+    this._irrSeen = n;
+    const lv = goal === "light" ? s.lightLvl ?? 0 : s.knob;
+    const turn = this._knobPrev != null && Math.abs(lv - this._knobPrev) > 0.0015;
+    this._turnT = turn ? 250 : Math.max(0, (this._turnT ?? 0) - 16);
+    this._knobPrev = lv;
+    return { water: s.water, air: s.air, light: s.lightLvl ?? 0, temp: s.knob, tempC: s.temp, tempOk: Bionomad.tempOk(), venting: s.venting, irrigating: s.irrigating, tap, hold: goal === "air" && s.venting, turn: this._turnT > 0 };
+  }
+
+  show3d() {
+    const scene = this.scene;
+    const goal = this.step.goal;
+    const T = { teal: 0x003f3a, night: 0x16080f, lime: 0xe9ea9f, coral: 0xff6b5a, slate: 0x7b969a };
+    const MONO = '"Roboto Mono", ui-monospace, monospace';
+    const c = scene.add.container(0, 0).setDepth(1400).setScrollFactor(0);
+    this.c = c;
+    this.c3 = true;
+    const W = 860, X = (VIEW.w - W) / 2, Y = 26, H = 236;
+    const g = scene.add.graphics();
+    g.fillStyle(T.coral, 1);
+    g.fillRect(X + 8, Y + 8, W, H);
+    g.fillStyle(this.emergency ? T.night : T.teal, 1);
+    g.fillRect(X, Y, W, H);
+    g.lineStyle(3, this.emergency ? T.coral : T.lime, 1);
+    g.strokeRect(X + 1.5, Y + 1.5, W - 3, H - 3);
+    c.add(g);
+    const text = (x, y, str, size, color, o = {}) => scene.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, wordWrap: o.wrap ? { width: o.wrap } : undefined, lineSpacing: 4, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
+    // testo della scheda: cosa fare (titolo), perché (una frase), la regola (una frase), i comandi
+    const hot = goal === "temp" && (this.step.out ?? Bionomad.state.out ?? 20) > 25;
+    const KICK = { water: "ACQUA", air: "ARIA", light: "LUCE", temp: "TEMPERATURA" };
+    const TITLE = { water: "Annaffia la pianta", air: "Pulisci l'aria nel vetro", light: "Regola la luce", temp: hot ? "Raffredda lo zaino" : "Scalda lo zaino" };
+    const RULE = {
+      water: "Premi una volta sola: con due la terra si allaga.",
+      air: "Tieni premuto finché la barra in basso non è piena.",
+      light: "Porta l'indicatore nella fascia chiara della barra.",
+      temp: "Porta il display tra 17 e 25 °C e tienilo lì per 2 secondi."
+    };
+    c.add(text(X + 28, Y + 24, `${this.emergency ? "EMERGENZA" : "TASK"} · ${KICK[goal] ?? ""}`, 13, "#FF6B5A", { mono: true }));
+    this.title3 = text(X + 28, Y + 62, TITLE[goal] ?? "", 38, "#E9EA9F");
+    c.add(this.title3);
+    const why = (this.step.hint ?? "").trim();
+    c.add(text(X + 28, Y + 96, [why, RULE[goal]].filter(Boolean).join(" "), 18, "#EEEBDF", { bold: false, wrap: W - 56, oy: 0 }));
+    const CH = {
+      water: [["BIONOMAD", "Premi ACQUA 1 volta", "button"], ["TASTIERA", "Premi R 1 volta", "key"], ["SCHERMO", "Tocca 1 volta", "tap"]],
+      air: [["BIONOMAD", "Tieni premuto ARIA", "button"], ["TASTIERA", "Tieni premuto V", "key"], ["SCHERMO", "Tieni il dito qui", "tap"]],
+      light: [["BIONOMAD", "Gira la manopola LUCE", "knob"], ["TASTIERA", "L più luce · K meno", "key"], ["SCHERMO", "Tocca ◀ meno · più ▶", "turn"]],
+      temp: [["BIONOMAD", "Gira la manopola TEMP", "knob"], ["TASTIERA", hot ? "S più freddo · W caldo" : "W più caldo · S freddo", "key"], ["SCHERMO", "Tocca ◀ freddo · caldo ▶", "turn"]]
+    }[goal] ?? [];
+    const cw = (W - 56 - 32) / 3;
+    CH.forEach(([label, how, icon], k) => {
+      const x = X + 28 + k * (cw + 16), y = Y + 156, w = cw, h = 60;
+      const q = scene.add.graphics();
+      q.fillStyle(T.night, 1);
+      q.fillRect(x, y, w, h);
+      q.lineStyle(1.5, T.lime, 0.8);
+      q.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+      const ix = x + 32, iy = y + h / 2;
+      q.fillStyle(T.lime, 1);
+      q.lineStyle(2, T.lime, 1);
+      if (icon === "key") {
+        q.fillRoundedRect(ix - 16, iy - 14, 32, 28, 5);
+        q.fillStyle(T.night, 1);
+        q.fillRoundedRect(ix - 12, iy - 11, 24, 18, 3);
+      } else if (icon === "button") {
+        q.fillStyle(T.coral, 1);
+        q.fillCircle(ix, iy, 14);
+        q.strokeCircle(ix, iy, 18);
+      } else if (icon === "knob") {
+        q.strokeCircle(ix, iy, 15);
+        q.fillCircle(ix, iy, 9);
+      } else {
+        q.strokeRoundedRect(ix - 18, iy - 14, 36, 28, 5);
+        q.fillTriangle(ix - 5, iy - 7, ix - 5, iy + 7, ix + 7, iy);
+      }
+      c.add(q);
+      c.add(text(x + 62, y + 18, label, 11, "#E9EA9F", { mono: true }));
+      c.add(text(x + 62, y + 40, how, 15, "#EEEBDF"));
+      if (k !== 2) return;
+      // il riquadro SCHERMO è il comando a schermo (vale quando la pianta non è collegata)
+      const z = scene.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true }).setScrollFactor(0);
+      c.add(z);
+      z.on("pointerdown", (p) => {
+        if (goal === "water") scene._simIrr = true;
+        else if (goal === "air") scene._simAir = true;
+        else if (goal === "light") this.lightDir = p.x < x + w / 2 ? -1 : 1;
+        else if (goal === "temp") this.knobDir = p.x < x + w / 2 ? -1 : 1;
+      });
+      const up = () => {
+        scene._simIrr = false;
+        scene._simAir = false;
+        this.lightDir = 0;
+        this.knobDir = 0;
+      };
+      z.on("pointerup", up);
+      z.on("pointerout", up);
+    });
+    this.gauge3 = scene.add.graphics();
+    this.gaugeT3 = text(VIEW.w / 2, 0, "", 14, "#EEEBDF", { mono: true, ox: 0.5 });
+    c.add([this.gauge3, this.gaugeT3]);
+    c.setAlpha(0);
+    scene.tweens.add({ targets: c, alpha: 1, duration: 280 });
+    this._irrSeen = null;
+    this._knobPrev = null;
+    scene.st.care(goal, this.careVals());
+    scene.st.viewTo({ care: true });
+    this.outro = null;
+    this.shownProg = 0;
+    Sfx.announce?.();
+  }
+
+  // barra del valore con la fascia buona in lime, e il tempo che resta (quick time event)
+  animate3d(delta, progress) {
+    const goal = this.step.goal;
+    const s = Bionomad.state;
+    this.scene.st?.care(goal, this.careVals());
+    this.shownProg = progress;
+    const g = this.gauge3;
+    if (!g) return;
+    g.clear();
+    const W = 420, X = (VIEW.w - W) / 2, Y = 690;
+    let v = 0, lo = 0, hi = 1, label = "";
+    if (goal === "water") [v, lo, hi, label] = [s.water, IDEAL.wMin, IDEAL.wMax, `TERRA ${Math.round(s.water * 100)}%`];
+    else if (goal === "air") [v, lo, hi, label] = [s.air, IDEAL.aMin, 1, `ARIA ${Math.round(s.air * 100)}%`];
+    else if (goal === "light") [v, lo, hi, label] = [s.lightLvl ?? 0, IDEAL.lMin, IDEAL.lMax, `LUCE ${Math.round((s.lightLvl ?? 0) * 100)}%`];
+    else if (goal === "temp") [v, lo, hi, label] = [(s.temp + 10) / 50, (IDEAL.tMin + 10) / 50, (IDEAL.tMax + 10) / 50, `ZAINO ${s.temp.toFixed(1)} °C · FUORI ${s.out} °C`];
+    g.fillStyle(0x16080f, 0.92);
+    g.fillRect(X - 14, Y - 14, W + 28, 70);
+    g.fillStyle(0x7b969a, 1);
+    g.fillRect(X, Y, W, 14);
+    g.fillStyle(0xe9ea9f, 1);
+    g.fillRect(X + lo * W, Y - 4, (hi - lo) * W, 22);
+    g.fillStyle(0xff6b5a, 1);
+    g.fillRect(X + Math.max(0, Math.min(1, v)) * W - 4, Y - 8, 8, 30);
+    // avanzamento della cura e tempo che resta
+    g.fillStyle(0xe9ea9f, 1);
+    g.fillRect(X, Y + 46, W * progress, 4);
+    if (this.qte && !this.outro) {
+      g.fillStyle(0xff6b5a, 1);
+      g.fillRect(X, Y + 52, W * Math.max(0, 1 - this.elapsed / this.qte), 3);
+    }
+    this.gaugeT3.setPosition(VIEW.w / 2, Y + 32).setText(label);
+  }
+
+  outro3d(res) {
+    const ok = Boolean(res.done);
+    this.outro = { t: 0, ok, res };
+    this.sparks = [];
+    if (ok) Sfx.cure?.();
+    this.title3?.setText(ok ? `${this.title3.text}  ✓  +O₂` : res.negligence === "dark" ? "Troppo tardi" : "Tempo scaduto");
+    this.title3?.setColor(ok ? "#E9EA9F" : "#FF6B5A");
+    this.scene.tweens.add({ targets: this.c, alpha: 0, duration: 320, delay: 650, ease: "Sine.easeIn" });
+  }
+
   close() {
+    this.scene?.events?.emit("bio-close");
+    if (this.c3) {
+      this.scene.st?.care(null);
+      this.scene.st?.viewTo(null);
+      this.c3 = false;
+    }
     this.c?.destroy();
     this.c = null;
     this.outro = null;
@@ -595,9 +767,12 @@ export class BioPanel {
       const o = this.outro;
       o.t += delta;
       this.t += delta;
-      this.animate(delta, o.ok ? 1 : this.shownProg);
-      if (o.ok && Math.random() < delta / 30) this.sparks.push({ x: GLASS.x + 30 + Math.random() * (GLASS.w - 60), y: SOIL_Y - 40 - Math.random() * 200, a: 1 });
-      this.drawSparks(delta);
+      if (this.c3) this.animate3d(delta, 1);
+      else {
+        this.animate(delta, o.ok ? 1 : this.shownProg);
+        if (o.ok && Math.random() < delta / 30) this.sparks.push({ x: GLASS.x + 30 + Math.random() * (GLASS.w - 60), y: SOIL_Y - 40 - Math.random() * 200, a: 1 });
+        this.drawSparks(delta);
+      }
       if (o.t > 1000) {
         const r = o.res;
         this.outro = null;
@@ -647,7 +822,8 @@ export class BioPanel {
       res.done = true;
     }
     if (!res.done && !res.failed && step.timeoutMs && this.elapsed > step.timeoutMs + 4000) res = { ...res, failed: true, negligence: res.negligence ?? "forgot" };
-    this.animate(delta, progress);
+    if (this.c3) this.animate3d(delta, progress);
+    else this.animate(delta, progress);
     if (res.done || res.failed) {
       // non si chiude di colpo: prima si mostra l'esito
       this.done = true;
@@ -659,6 +835,7 @@ export class BioPanel {
 
   // esito sopra lo zaino: pillola che compare con un piccolo rimbalzo, poi tutto sfuma
   startOutro(res) {
+    if (this.c3) return this.outro3d(res);
     const scene = this.scene;
     const ok = Boolean(res.done);
     this.outro = { t: 0, ok, res };

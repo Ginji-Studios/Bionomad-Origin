@@ -2,7 +2,7 @@ import Phaser from "../phaser.js";
 import { setAmbient } from "../systems/Sfx.js";
 import { TEAM_LOOK } from "../art/people.js";
 import { productArt, teamBust } from "../art/creditsArt.js";
-import { ensureMenuBg } from "./MenuScene.js";
+import { creditsBackdrop } from "../art/menuArt.js";
 import { brackets, button, C, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
 import { plantNav } from "../input/plantNav.js";
 
@@ -82,14 +82,14 @@ export class CreditsScene extends Phaser.Scene {
     this._leaving = false;
     fadeIn(this, 300);
     setAmbient(null);
-    ensureMenuBg(this);
-    this.add.image(0, 0, "menu_bg").setOrigin(0);
-    this.add.rectangle(0, 0, VIEW.w, VIEW.h, C.c0, 0.55).setOrigin(0);
+    // crediti e team su uno sfondo 2D fermo che richiama la presentazione (monstera, dionea, Petri, statua)
+    if (!this.textures.exists("credits_art")) this.textures.addCanvas("credits_art", creditsBackdrop(this));
+    this.add.image(0, 0, "credits_art").setOrigin(0);
     brackets(this);
     this.page = this.add.container(0, 0);
     this.tabs = ["BIONOMAD SYSTEM", "TEAM"].map((label, i) => button(this, VIEW.w - 600 + i * 280, 716, 260, 56, label, () => this.show(i), { size: 22 }));
     // niente tasto indietro: con la pianta si torna al menu premendo START
-    txt(this, 40, 744, "START o PIANTA SINISTRA · TORNA AL MENU", { size: 16, color: HEX.c3, origin: [0, 0.5] });
+    txt(this, 40, 744, "START o PIANTA SINISTRA · TORNA AL MENU", { size: 16, color: "#EFEEE2", origin: [0, 0.5] });
     this.input.keyboard.on("keydown-ESC", () => goTo(this, "MenuScene"));
     this.input.keyboard.on("keydown-ENTER", () => this.onStart());
     this.input.keyboard.on("keydown-LEFT", () => (this.current === 0 ? goTo(this, "MenuScene") : this.show(0)));
