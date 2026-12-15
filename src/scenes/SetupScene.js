@@ -1,4 +1,5 @@
 import { addHiRes } from "../art/hires.js";
+import { smogSky } from "../art/menuArt.js";
 import Phaser from "../phaser.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
@@ -24,10 +25,9 @@ const DIFF = { reykjavik: "FACILE", milano: "MEDIA", delhi: "DIFFICILE" };
 const NICE = { reykjavik: "Reykjavík", milano: "Milano", delhi: "New Delhi" };
 const NOTE = { reykjavik: "ARIA PULITA · CONSIGLIATA PER INIZIARE", milano: "ZONA ROSSA · ALLERTA LIV. 3", delhi: "EMERGENZA SANITARIA" };
 const DOT = { reykjavik: 0x88a4a7, milano: 0x4d7b6f, delhi: 0xf0a245 };
-// colori per smog, dalla presentazione: aria buona ardesia/petrolio, aria pesante lime/petrolio,
-// aria tossica corallo/nero
-// ogni città ha il suo colore: Delhi arancio, Milano petrolio, Reykjavík ardesia
-const DUO = { reykjavik: ["#133432", "#B9CACB"], milano: ["#10302B", "#DDE5CA"], delhi: ["#241D12", "#F0A245"] };
+// foto della città in due toni della palette biodom: più smog, più la luce si spegne
+// (Reykjavík quasi bianca, Milano grigio-azzurra, Delhi cupa)
+const DUO = { reykjavik: ["#1C2B39", "#F7F0ED"], milano: ["#1C2B39", "#A5B5C2"], delhi: ["#111B24", "#7D98AD"] };
 function duoCard(scene, id, w, h) {
   const key = `duo_${id}`;
   if (scene.textures.exists(key)) return key;
@@ -149,14 +149,14 @@ export class SetupScene extends Phaser.Scene {
     this.layer = this.add.container(0, 0);
     // intestazione: carta con ombra, titolo e logo biodom+ vero
     const h = this.add.graphics();
-    paperBox(h, 40, 30, VIEW.w - 80, 60, { shadow: 5 });
-    this.head = txt(this, 66, 60, "Scegli la città", { size: 24, weight: "500", origin: [0, 0.5], color: "#1B1F1C" });
+    paperBox(h, 40, 30, VIEW.w - 80, 60, { fill: 0x1c2b39, alpha: 0.82, ink: 0xa5b5c2, bw: 1 });
+    this.head = txt(this, 66, 60, "Scegli la città", { size: 24, weight: "500", origin: [0, 0.5], color: "#F7F0ED" });
     if (!this.textures.exists("setup_biodom")) {
       const c = document.createElement("canvas");
       c._noFilm = true;
       c.width = 440;
       c.height = 100;
-      drawBiodomLogo(c.getContext("2d"), 2, 4, 90, "#1B1F1C");
+      drawBiodomLogo(c.getContext("2d"), 2, 4, 90, "#F7F0ED");
       this.textures.addCanvas("setup_biodom", c);
     }
     this.add.image(VIEW.w - 66, 60, "setup_biodom").setOrigin(1, 0.5).setScale(0.36);
@@ -166,11 +166,11 @@ export class SetupScene extends Phaser.Scene {
     f.fillRoundedRect(VIEW.w / 2 - 110, 716, 220, 40, 3);
     this.foot = txt(this, VIEW.w / 2, 736, "← →   CAMBIA CITTÀ", { size: 13, color: "#D9DCD4", origin: 0.5 });
     const nb = this.add.graphics();
-    nb.fillStyle(0x5aa83a, 1);
+    nb.fillStyle(0x7d98ad, 1);
     nb.fillRect(VIEW.w - 262, 712, 210, 56);
-    nb.fillStyle(0x0e120f, 1);
+    nb.fillStyle(0xf7f0ed, 1);
     nb.fillRoundedRect(VIEW.w - 268, 706, 210, 56, 3);
-    txt(this, VIEW.w - 248, 734, "Avanti  →", { size: 20, weight: "500", origin: [0, 0.5], color: "#EEF0EA" });
+    txt(this, VIEW.w - 248, 734, "Avanti  →", { size: 20, weight: "500", origin: [0, 0.5], color: "#1C2B39" });
     this.add.zone(VIEW.w - 268, 706, 210, 56).setOrigin(0).setInteractive({ useHandCursor: true }).on("pointerup", () => this.confirm());
     const kb = this.input.keyboard;
     kb.on("keydown-LEFT", () => this.move(-1));
@@ -199,19 +199,19 @@ export class SetupScene extends Phaser.Scene {
       const o = ORIGINS.find((v) => v.id === id);
       const H = 540;
       const g = this.add.graphics();
-      paperBox(g, x, y, W, H, { shadow: sel ? 7 : 0, bw: sel ? 2.5 : 1.5, ink: sel ? 0x1b1f1c : 0x4a514b });
+      paperBox(g, x, y, W, H, { fill: 0x1c2b39, alpha: 0.85, bw: sel ? 2 : 1, ink: sel ? 0xf7f0ed : 0x7d98ad });
       this.layer.add(g);
       if (sel) {
         const tg = this.add.graphics();
-        tg.fillStyle(0x5aa83a, 1);
+        tg.fillStyle(0x7d98ad, 1);
         tg.fillRect(x + W / 2 - 66, y - 13, 132, 26);
-        tg.lineStyle(1.5, 0x0e120f, 1);
+        tg.lineStyle(1.5, 0xf7f0ed, 1);
         tg.strokeRect(x + W / 2 - 66, y - 13, 132, 26);
         this.layer.add(tg);
-        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATA", { size: 11, weight: "500", origin: 0.5, color: "#0E120F" }));
+        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATA", { size: 11, weight: "500", origin: 0.5, color: "#1C2B39" }));
       }
-      this.layer.add(txt(this, x + 16, y + 26, CODE[id], { size: 12, color: "#6C7369", origin: [0, 0.5] }));
-      this.layer.add(txt(this, x + W - 16, y + 26, NICE[id], { size: 22, weight: "500", origin: [1, 0.5], color: "#1B1F1C" }));
+      this.layer.add(txt(this, x + 16, y + 26, CODE[id], { size: 12, color: "#A5B5C2", origin: [0, 0.5] }));
+      this.layer.add(txt(this, x + W - 16, y + 26, NICE[id], { size: 22, weight: "500", origin: [1, 0.5], color: "#F7F0ED" }));
       // foto della città in duotono secondo lo smog, come nella slide "Emergenza sanitaria"
       const img = this.add.image(x + 16, y + 48, duoCard(this, id, W - 32, 200)).setOrigin(0);
       img.setDisplaySize(W - 32, 200);
@@ -219,30 +219,30 @@ export class SetupScene extends Phaser.Scene {
       const lt = this.add.text(x + 28, y + 62, NICE[id], { fontFamily: '"Roboto Mono", monospace', fontSize: "12px", color: "#EEEBDF", backgroundColor: "#16080F", padding: { x: 7, y: 4 }, resolution: 2 }).setOrigin(0);
       this.layer.add(lt);
       const fr = this.add.graphics();
-      fr.lineStyle(1.5, 0x1b1f1c, 1);
+      fr.lineStyle(1.5, 0xf7f0ed, 1);
       fr.strokeRect(x + 16, y + 48, W - 32, 200);
       this.layer.add(fr);
       const rows = [["PM2.5", `${o.pm25} µg/m³`], ["INQUINAMENTO", AIR[id]], ["DIFFICOLTÀ", LEVEL[id]]];
       rows.forEach(([label, value], k) => {
         const ry = y + 262 + k * 50;
         const rg = this.add.graphics();
-        rg.lineStyle(1.5, 0x1b1f1c, 0.3);
+        rg.lineStyle(1.5, 0xf7f0ed, 0.3);
         rg.strokeRect(x + 16, ry, W - 32, 40);
         this.layer.add(rg);
-        this.layer.add(txt(this, x + 30, ry + 20, label, { size: 13, color: "#2A2F2B", origin: [0, 0.5] }));
+        this.layer.add(txt(this, x + 30, ry + 20, label, { size: 13, color: "#A5B5C2", origin: [0, 0.5] }));
         if (typeof value === "number") {
           for (let q = 0; q < 3; q++) {
             const bx = x + W - 30 - (3 - q) * 24;
             if (q < value) {
-              rg.fillStyle(sel ? 0x0e120f : 0x7d857b, 1);
+              rg.fillStyle(sel ? 0xf7f0ed : 0x547a97, 1);
               rg.fillRect(bx, ry + 14, 18, 12);
             } else {
-              rg.lineStyle(1.5, 0x3b423c, 1);
+              rg.lineStyle(1.5, 0xa5b5c2, 1);
               rg.strokeRect(bx, ry + 14, 18, 12);
             }
           }
         } else {
-          const vt = txt(this, x + W - 30, ry + 20, value, { size: 13, color: "#1B1F1C", origin: [1, 0.5] });
+          const vt = txt(this, x + W - 30, ry + 20, value, { size: 13, color: "#F7F0ED", origin: [1, 0.5] });
           this.layer.add(vt);
           if (k === 1) {
             rg.fillStyle(DOT[id], 1);
@@ -253,15 +253,15 @@ export class SetupScene extends Phaser.Scene {
       const by = y + 420;
       const bg = this.add.graphics();
       if (sel) {
-        bg.fillStyle(0x0e120f, 1);
+        bg.fillStyle(0xf7f0ed, 1);
         bg.fillRect(x + 16, by, W - 32, 46);
       } else {
-        bg.lineStyle(1.5, 0x1b1f1c, 1);
+        bg.lineStyle(1.5, 0xf7f0ed, 1);
         bg.strokeRect(x + 16, by, W - 32, 46);
       }
       this.layer.add(bg);
-      this.layer.add(txt(this, x + W / 2, by + 23, DIFF[id], { size: 15, weight: "500", origin: 0.5, color: sel ? "#EEF0EA" : "#1B1F1C" }));
-      this.layer.add(txt(this, x + 16, by + 74, NOTE[id], { size: 11, color: "#6C7369", origin: [0, 0.5] }));
+      this.layer.add(txt(this, x + W / 2, by + 23, DIFF[id], { size: 15, weight: "500", origin: 0.5, color: sel ? "#1C2B39" : "#F7F0ED" }));
+      this.layer.add(txt(this, x + 16, by + 74, NOTE[id], { size: 11, color: "#A5B5C2", origin: [0, 0.5] }));
       const z = this.add.zone(x, y, W, H).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on("pointerup", () => (this.city === id ? this.confirm() : this.pickCity(id)));
       this.layer.add(z);
@@ -295,12 +295,12 @@ export class SetupScene extends Phaser.Scene {
       const sel = id === this.op;
       const x = x0 + i * (W + G), y = 124 - (sel ? 14 : 0);
       const g = this.add.graphics();
-      paperBox(g, x, y, W, H, { shadow: sel ? 7 : 0, bw: sel ? 2.5 : 1.5, ink: sel ? 0x1b1f1c : 0x4a514b });
+      paperBox(g, x, y, W, H, { fill: 0x1c2b39, alpha: 0.85, bw: sel ? 2 : 1, ink: sel ? 0xf7f0ed : 0x7d98ad });
       g.fillStyle(l, 1);
       g.fillRect(x + 16, y + 48, W - 32, 380);
       g.fillStyle(d, 1);
       g.fillRect(x + 16, y + 360, W - 32, 68);
-      g.lineStyle(1.5, 0x1b1f1c, 1);
+      g.lineStyle(1.5, 0xf7f0ed, 1);
       g.strokeRect(x + 16, y + 48, W - 32, 380);
       this.layer.add(g);
       const key = `op_preview_${this.city}_${look}`;
@@ -314,26 +314,26 @@ export class SetupScene extends Phaser.Scene {
       this.layer.add(img);
       if (sel) {
         const tg = this.add.graphics();
-        tg.fillStyle(0x5aa83a, 1);
+        tg.fillStyle(0x7d98ad, 1);
         tg.fillRect(x + W / 2 - 66, y - 13, 132, 26);
-        tg.lineStyle(1.5, 0x0e120f, 1);
+        tg.lineStyle(1.5, 0xf7f0ed, 1);
         tg.strokeRect(x + W / 2 - 66, y - 13, 132, 26);
         this.layer.add(tg);
-        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATO", { size: 11, weight: "500", origin: 0.5, color: "#0E120F" }));
+        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATO", { size: 11, weight: "500", origin: 0.5, color: "#1C2B39" }));
       }
-      this.layer.add(txt(this, x + 16, y + 26, `OP-0${i + 1}`, { size: 12, color: "#6C7369", origin: [0, 0.5] }));
-      this.layer.add(txt(this, x + W - 16, y + 26, name, { size: 22, weight: "500", origin: [1, 0.5], color: "#1B1F1C" }));
+      this.layer.add(txt(this, x + 16, y + 26, `OP-0${i + 1}`, { size: 12, color: "#A5B5C2", origin: [0, 0.5] }));
+      this.layer.add(txt(this, x + W - 16, y + 26, name, { size: 22, weight: "500", origin: [1, 0.5], color: "#F7F0ED" }));
       const by = y + 448;
       const bg = this.add.graphics();
       if (sel) {
-        bg.fillStyle(0x0e120f, 1);
+        bg.fillStyle(0xf7f0ed, 1);
         bg.fillRect(x + 16, by, W - 32, 46);
       } else {
-        bg.lineStyle(1.5, 0x1b1f1c, 1);
+        bg.lineStyle(1.5, 0xf7f0ed, 1);
         bg.strokeRect(x + 16, by, W - 32, 46);
       }
       this.layer.add(bg);
-      this.layer.add(txt(this, x + W / 2, by + 23, sel ? "Gioca con questo personaggio" : "Seleziona", { size: 15, weight: "500", origin: 0.5, color: sel ? "#EEF0EA" : "#1B1F1C" }));
+      this.layer.add(txt(this, x + W / 2, by + 23, sel ? "Gioca con questo personaggio" : "Seleziona", { size: 15, weight: "500", origin: 0.5, color: sel ? "#1C2B39" : "#F7F0ED" }));
       const z = this.add.zone(x, y, W, H).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on("pointerup", () => (this.op === id ? this.confirm() : this.pickOp(id)));
       this.layer.add(z);
@@ -380,7 +380,7 @@ export class SetupScene extends Phaser.Scene {
   }
 }
 
-// fondo della scelta: crema come le slide, con grandi foglie appena accennate (fermo)
+// fondo della scelta: cielo di smog con la luce che filtra e grandi foglie in controluce (fermo)
 function leavesBg(scene) {
   const key = "setup_leaves";
   if (scene.textures.exists(key)) return key;
@@ -391,18 +391,14 @@ function leavesBg(scene) {
   const g = c.getContext("2d");
   let sd = 11;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const gr = g.createLinearGradient(0, 0, 0, VIEW.h);
-  gr.addColorStop(0, "#EEEBDF");
-  gr.addColorStop(1, "#E6E3D4");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, VIEW.w, VIEW.h);
+  smogSky(g, VIEW.w, VIEW.h, { glowX: 0.5, glowY: 0.45 });
   for (let i = 0; i < 70; i++) {
     const x = rnd() * VIEW.w, y = rnd() * VIEW.h, L = 90 + rnd() * 240, a = rnd() * Math.PI * 2, wd = 10 + rnd() * 28;
     g.save();
     g.translate(x, y);
     g.rotate(a);
-    g.globalAlpha = 0.05 + rnd() * 0.08;
-    g.fillStyle = rnd() < 0.5 ? "#E9EA9F" : "#003F3A";
+    g.globalAlpha = 0.1 + rnd() * 0.15;
+    g.fillStyle = rnd() < 0.5 ? "#111B24" : "#1C2B39";
     g.beginPath();
     g.moveTo(-L / 2, 0);
     g.quadraticCurveTo(0, -wd, L / 2, 0);

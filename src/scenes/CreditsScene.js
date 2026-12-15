@@ -82,7 +82,7 @@ export class CreditsScene extends Phaser.Scene {
     this._leaving = false;
     fadeIn(this, 300);
     setAmbient(null);
-    // crediti e team su uno sfondo 2D fermo che richiama la presentazione (monstera, dionea, Petri, statua)
+    // crediti e team sulla stessa nebbia della home: terreno nero, foglie di loto in controluce
     if (!this.textures.exists("credits_art")) this.textures.addCanvas("credits_art", creditsBackdrop(this));
     this.add.image(0, 0, "credits_art").setOrigin(0);
     brackets(this);
@@ -168,38 +168,42 @@ export class CreditsScene extends Phaser.Scene {
     });
   }
 
+  // team come i titoli di coda di Limbo: sei ritratti in controluce dentro archi di luce,
+  // i nomi sotto, e poche righe centrate che sfumano nel buio (niente tabelle)
   team() {
-    this.header("DOSSIER · TEAM", "IL TEAM");
+    this.page.add(txt(this, 60, 70, "IL TEAM", { size: 40, weight: "700", origin: [0, 0.5] }));
+    this.page.add(txt(this, 62, 108, "Chi ha dato forma a O₂RIGIN", { size: 18, color: "#F7F0ED", origin: [0, 0.5] }).setAlpha(0.6));
+    this.page.add(this.add.image(VIEW.w - 60, 70, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
     const n = TEAM_LOOK.length;
-    const cw = 176;
-    const gap = (VIEW.w - 80 - n * cw) / (n - 1);
-    this.crew = [];
+    const cw = 170, ch = 250;
+    const gap = (VIEW.w - 120 - n * cw) / (n - 1);
     TEAM_LOOK.forEach((_, k) => {
-      const x = Math.round(40 + k * (cw + gap));
-      const y = 130;
+      const x = Math.round(60 + k * (cw + gap));
+      const y = 160 + (k % 2) * 18;
+      // alone morbido dietro l'arco
       const g = this.add.graphics();
-      this.page.add(g);
-      const img = this.add.image(x + cw / 2, y + 186, teamBust(this, k, cw, 186)).setOrigin(0.5, 1);
-      const m = this.make.graphics({ add: false });
-      m.fillStyle(0xffffff, 1);
-      m.fillRoundedRect(x, y, cw, 186, { tl: 16, tr: 16, bl: 0, br: 0 });
-      img.setMask(m.createGeometryMask());
-      const label = txt(this, x + cw / 2, y + 205, TEAM_NAMES[k], { size: 18, weight: "500", origin: 0.5 });
-      this.page.add([img, label]);
-      this.crew.push({ g, img, label, x, y, cw });
+      for (let j = 1; j <= 6; j++) {
+        g.fillStyle(0xf7f0ed, 0.018);
+        g.fillCircle(x + cw / 2, y + cw / 2, cw / 2 + j * 6);
+        g.fillRect(x - j * 6, y + cw / 2, cw + j * 12, ch - cw / 2 + j * 3);
+      }
+      const img = this.add.image(x + cw / 2, y + ch, teamBust(this, k, cw, ch, { arch: true })).setOrigin(0.5, 1);
+      const rim = this.add.graphics();
+      rim.fillStyle(0xf7f0ed, 0.5);
+      rim.fillRect(x + 20, y + ch + 10, cw - 40, 1);
+      const label = txt(this, x + cw / 2, y + ch + 34, TEAM_NAMES[k], { size: 20, weight: "700", origin: 0.5 });
+      label.setLetterSpacing?.(3);
+      this.page.add([g, img, rim, label]);
+      if (this.tweens) this.tweens.add({ targets: img, alpha: { from: 0, to: 1 }, duration: 600, delay: 120 * k });
     });
-    // schede tutte uguali: il team non si seleziona
-    this.crew.forEach((c) => this.drawCrew(c));
-    // scheda del progetto
-    this.frame(40, 400, VIEW.w - 80, 292);
-    this.rows(56, 416, VIEW.w - 112, [
-      ["PROGETTO", "O₂RIGIN · MACCHINA COMUNICATIVA"],
-      ["COMMITTENTE", "BIODOM+"],
-      ["CONTESTO", "LABORATORIO DI SINTESI · POLITECNICO DI MILANO"],
-      ["TECNOLOGIA", "PHASER · ARDUINO UNO R4 WIFI"],
-      ["STATO", "OPERATIVO"],
-      ["", "GRAZIE PER AVER GIOCATO"]
-    ], { size: 20, step: 42 });
+    // titoli di coda: righe centrate, sempre più tenui
+    const lines = [
+      ["O₂RIGIN · una macchina comunicativa per BIODOM+", 20, 0.95],
+      ["Laboratorio di Sintesi · Politecnico di Milano", 17, 0.7],
+      ["Phaser · three.js · Arduino UNO R4 WiFi", 15, 0.5],
+      ["grazie per aver giocato", 15, 0.35]
+    ];
+    lines.forEach(([s2, size, a], i) => this.page.add(txt(this, VIEW.w / 2, 540 + i * 34, s2, { size, origin: 0.5 }).setAlpha(a)));
   }
 
   drawCrew({ g, x, y, cw, label }) {

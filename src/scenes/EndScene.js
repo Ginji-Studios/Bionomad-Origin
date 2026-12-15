@@ -4,6 +4,7 @@ import { getOrigin } from "../config/origins.js";
 import { getRun } from "../systems/RunManager.js";
 import { getStreet3D, mount3D, LOC_X } from "../world/street3d.js";
 import { FONT, goTo, fadeIn, VIEW } from "../ui/hud.js";
+import { softPanel } from "../ui/hud.js";
 
 // palette biodom+ (come la scheda delle task)
 const T = { teal: 0x003f3a, night: 0x16080f, lime: 0xe9ea9f, coral: 0xff6b5a, cream: 0xeeebdf, slate: 0x7b969a };
@@ -57,12 +58,8 @@ export class EndScene extends Phaser.Scene {
     // ---- scheda dell'esito (stile delle schede del gioco: petrolio, bordo lime, ombra corallo)
     const X = 560, Y = 150, W = 640, H = 500;
     const g = this.add.graphics();
-    g.fillStyle(T.coral, 1);
-    g.fillRect(X + 10, Y + 10, W, H);
-    g.fillStyle(win ? T.teal : T.night, 1);
-    g.fillRect(X, Y, W, H);
-    g.lineStyle(3, win ? T.lime : T.coral, 1);
-    g.strokeRect(X + 1.5, Y + 1.5, W - 3, H - 3);
+    // stile Limbo: vetro scuro con alone di luce, niente ombra piena
+    softPanel(g, X, Y, W, H, { fill: T.night, alpha: 0.88, r: 22 });
     const text = (x, y, str, size, color, o = {}) =>
       this.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
 
@@ -113,15 +110,13 @@ export class EndScene extends Phaser.Scene {
       const draw = (hover) => {
         b.clear();
         if (primary) {
-          b.fillStyle(T.coral, 1);
-          b.fillRect(x + 6, by2 + 6, w, h);
           b.fillStyle(hover ? T.cream : T.lime, 1);
-          b.fillRect(x, by2, w, h);
+          b.fillRoundedRect(x, by2, w, h, 16);
         } else {
-          b.fillStyle(hover ? T.lime : T.night, hover ? 0.15 : 1);
-          b.fillRect(x, by2, w, h);
-          b.lineStyle(2, T.lime, 1);
-          b.strokeRect(x + 1, by2 + 1, w - 2, h - 2);
+          b.fillStyle(hover ? T.lime : T.night, hover ? 0.15 : 0.6);
+          b.fillRoundedRect(x, by2, w, h, 16);
+          b.lineStyle(1.5, T.lime, 0.5);
+          b.strokeRoundedRect(x + 1, by2 + 1, w - 2, h - 2, 16);
         }
       };
       draw(false);

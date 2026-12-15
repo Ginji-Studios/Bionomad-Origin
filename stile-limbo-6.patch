@@ -1,0 +1,340 @@
+From 3b0fc42eadac8e1b2ff6c136159bfb7b808c9bf1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:49:43 +0000
+Subject: [PATCH] Crediti: team ad archi di luce senza tabelle, piante accese
+ nei prodotti; softPanel per i pannelli
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/creditsArt.js      | 61 +++++++++++++++++++++++++++++---------
+ src/scenes/CreditsScene.js | 58 +++++++++++++++++++-----------------
+ src/scenes/EndScene.js     | 21 +++++--------
+ src/scenes/EventScene.js   | 11 ++-----
+ src/ui/hud.js              | 28 +++++++++++++----
+ 5 files changed, 111 insertions(+), 68 deletions(-)
+
+diff --git a/src/art/creditsArt.js b/src/art/creditsArt.js
+index 2c83f0a..b4ec81e 100644
+--- a/src/art/creditsArt.js
++++ b/src/art/creditsArt.js
+@@ -23,7 +23,7 @@ function backdrop() {}
+ // tono), un alone di luce lo stacca dal fondo, dietro nebbia luminosa e una città sfocata.
+ // fig: canvas a scala S con il soggetto su trasparente. Ritorna un nuovo canvas della stessa misura.
+ const LB = { shadow: "#111B24", deep: "#1C2B39", charcoal: "#2B5D82", c80: "#547A97", c60: "#7D98AD", c40: "#A5B5C2", mineral: "#F7F0ED" };
+-function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86 } = {}) {
++function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86, litPlants = false } = {}) {
+   const W = fig.width, H = fig.height;
+   const out = document.createElement("canvas");
+   out.width = W;
+@@ -68,8 +68,23 @@ function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86 } = {
+   T.drawImage(fig, 0, 0);
+   const im = T.getImageData(0, 0, W, H), d = im.data;
+   const lo = [11, 18, 25], hi = [40, 58, 74];
++  // le piante (pixel verdi del disegno) restano accese: sono la luce dentro il prodotto
++  const lit = document.createElement("canvas");
++  lit.width = W;
++  lit.height = H;
++  const LC = lit.getContext("2d");
++  const li = LC.createImageData(W, H), ld = li.data;
++  let anyLit = false;
+   for (let k = 0; k < d.length; k += 4) {
+     if (!d[k + 3]) continue;
++    if (litPlants && d[k + 1] > d[k] + 12 && d[k + 1] > d[k + 2] - 4) {
++      const l = (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255;
++      const q = 0.55 + 0.45 * l;
++      d[k] = 165 + (247 - 165) * q; d[k + 1] = 181 + (240 - 181) * q; d[k + 2] = 194 + (237 - 194) * q;
++      ld[k] = 247; ld[k + 1] = 240; ld[k + 2] = 237; ld[k + 3] = 255;
++      anyLit = true;
++      continue;
++    }
+     const l = (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255;
+     const q = Math.pow(l, 1.4);
+     d[k] = lo[0] + (hi[0] - lo[0]) * q;
+@@ -96,6 +111,19 @@ function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86 } = {
+   X.drawImage(m, -Math.max(1, W / 300), -Math.max(1, W / 300));
+   X.restore();
+   X.drawImage(t, 0, 0);
++  if (anyLit) {
++    // alone della luce delle piante, dentro e attorno al vetro
++    LC.putImageData(li, 0, 0);
++    X.save();
++    X.globalCompositeOperation = "lighter";
++    X.globalAlpha = 0.5;
++    X.filter = `blur(${Math.max(4, Math.round(W / 40))}px)`;
++    X.drawImage(lit, 0, 0);
++    X.globalAlpha = 0.35;
++    X.filter = `blur(${Math.max(10, Math.round(W / 14))}px)`;
++    X.drawImage(lit, 0, 0);
++    X.restore();
++  }
+   // vignettatura
+   const v = X.createRadialGradient(W * gx, H * gy, Math.min(W, H) * 0.2, W * gx, H * gy, Math.max(W, H) * 0.85);
+   v.addColorStop(0, "rgba(17,27,36,0)");
+@@ -240,7 +268,7 @@ export function productArt(scene, kind, w, h) {
+     // HOME HUB: la stessa teca con il bonsai che si vede nel gioco, più grande
+     hub({ X }, cx, base, Math.min(1.25, (h * 0.78) / 218));
+   }
+-  addHiRes(scene, key, limboize(c, w, h, { seed: kind.length, gy: 0.5 }), S);
++  addHiRes(scene, key, limboize(c, w, h, { seed: kind.length, gy: 0.5, litPlants: true }), S);
+   return key;
+ }
+ 
+@@ -261,8 +289,8 @@ const CREW = [
+   { bg: BR.lime, sky: BR.mint, hair: DARK, top: BR.cream, overalls: BR.teal }                                // Marta
+ ];
+ 
+-export function teamBust(scene, i, w = 176, h = 186) {
+-  const key = `cr_team_${i}_${w}_${h}`;
++export function teamBust(scene, i, w = 176, h = 186, { arch = false } = {}) {
++  const key = `cr_team_${i}_${w}_${h}${arch ? "_arch" : ""}`;
+   if (scene.textures.exists(key)) return key;
+   const o = { ...TEAM_LOOK[i], ...CREW[i] };
+   const [c, X] = canvas(w, h);
+@@ -314,20 +342,12 @@ export function teamBust(scene, i, w = 176, h = 186) {
+   if (TEAM_LOOK[i].beard) sh(BR.coral, () => { X.moveTo(cx - 8, hy + 22); X.quadraticCurveTo(cx, hy + 19, cx + 8, hy + 22); X.quadraticCurveTo(cx, hy + 29, cx - 8, hy + 22); X.closePath(); }, 1.6);
+   else { X.strokeStyle = INK; X.lineWidth = 2.4; X.beginPath(); X.moveTo(cx - 7, hy + 21); X.quadraticCurveTo(cx, hy + 26, cx + 7, hy + 21); X.stroke(); }
+   if (TEAM_LOOK[i].glasses) { X.strokeStyle = INK; X.lineWidth = 2.6; X.beginPath(); X.arc(cx - 11, hy + 2, 9, 0, 7); X.moveTo(cx + 20, hy + 2); X.arc(cx + 11, hy + 2, 9, 0, 7); X.moveTo(cx - 2, hy + 1); X.lineTo(cx + 2, hy + 1); X.stroke(); }
+-  // sagoma in controluce (come il bambino di Limbo): poi due occhi chiari e gli occhiali come un filo di luce
++  // sagoma in controluce: niente occhi accesi, solo gli occhiali come un filo di luce appena visibile
+   const out = limboize(c, w, h, { seed: i + 3, gx: 0.5, gy: 0.42, floor: 1.1 });
+   const O = out.getContext("2d");
+   O.scale(S, S);
+-  O.fillStyle = "rgba(247,240,237,0.95)";
+-  O.shadowColor = "rgba(247,240,237,0.8)";
+-  O.shadowBlur = 6;
+-  O.beginPath();
+-  O.ellipse(cx - 11, hy + 2, 2.6, 3.2, 0, 0, 7);
+-  O.ellipse(cx + 11, hy + 2, 2.6, 3.2, 0, 0, 7);
+-  O.fill();
+-  O.shadowBlur = 0;
+   if (TEAM_LOOK[i].glasses) {
+-    O.strokeStyle = "rgba(165,181,194,0.55)";
++    O.strokeStyle = "rgba(165,181,194,0.22)";
+     O.lineWidth = 1.4;
+     O.beginPath();
+     O.arc(cx - 11, hy + 2, 9, 0, 7);
+@@ -337,6 +357,19 @@ export function teamBust(scene, i, w = 176, h = 186) {
+     O.lineTo(cx + 2, hy + 1);
+     O.stroke();
+   }
++  if (arch) {
++    // ritaglio ad arco (finestra di luce) direttamente nella texture, con il filo chiaro sul bordo
++    const r = w / 2;
++    const path = () => { O.beginPath(); O.moveTo(0, h); O.lineTo(0, r); O.arc(r, r, r, Math.PI, 0); O.lineTo(w, h); O.closePath(); };
++    O.globalCompositeOperation = "destination-in";
++    O.fillStyle = "#000";
++    path();
++    O.fill();
++    O.globalCompositeOperation = "source-over";
++    O.strokeStyle = "rgba(247,240,237,0.4)";
++    O.lineWidth = 1.5;
++    O.beginPath(); O.moveTo(0.75, h); O.lineTo(0.75, r); O.arc(r, r, r - 0.75, Math.PI, 0); O.lineTo(w - 0.75, h); O.stroke();
++  }
+   addHiRes(scene, key, out, S);
+   return key;
+ }
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index cf7898e..df14286 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -168,38 +168,42 @@ export class CreditsScene extends Phaser.Scene {
+     });
+   }
+ 
++  // team come i titoli di coda di Limbo: sei ritratti in controluce dentro archi di luce,
++  // i nomi sotto, e poche righe centrate che sfumano nel buio (niente tabelle)
+   team() {
+-    this.header("DOSSIER · TEAM", "IL TEAM");
++    this.page.add(txt(this, 60, 70, "IL TEAM", { size: 40, weight: "700", origin: [0, 0.5] }));
++    this.page.add(txt(this, 62, 108, "Chi ha dato forma a O₂RIGIN", { size: 18, color: "#F7F0ED", origin: [0, 0.5] }).setAlpha(0.6));
++    this.page.add(this.add.image(VIEW.w - 60, 70, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
+     const n = TEAM_LOOK.length;
+-    const cw = 176;
+-    const gap = (VIEW.w - 80 - n * cw) / (n - 1);
+-    this.crew = [];
++    const cw = 170, ch = 250;
++    const gap = (VIEW.w - 120 - n * cw) / (n - 1);
+     TEAM_LOOK.forEach((_, k) => {
+-      const x = Math.round(40 + k * (cw + gap));
+-      const y = 130;
++      const x = Math.round(60 + k * (cw + gap));
++      const y = 160 + (k % 2) * 18;
++      // alone morbido dietro l'arco
+       const g = this.add.graphics();
+-      this.page.add(g);
+-      const img = this.add.image(x + cw / 2, y + 186, teamBust(this, k, cw, 186)).setOrigin(0.5, 1);
+-      const m = this.make.graphics({ add: false });
+-      m.fillStyle(0xffffff, 1);
+-      m.fillRoundedRect(x, y, cw, 186, { tl: 16, tr: 16, bl: 0, br: 0 });
+-      img.setMask(m.createGeometryMask());
+-      const label = txt(this, x + cw / 2, y + 205, TEAM_NAMES[k], { size: 18, weight: "500", origin: 0.5 });
+-      this.page.add([img, label]);
+-      this.crew.push({ g, img, label, x, y, cw });
++      for (let j = 1; j <= 6; j++) {
++        g.fillStyle(0xf7f0ed, 0.018);
++        g.fillCircle(x + cw / 2, y + cw / 2, cw / 2 + j * 6);
++        g.fillRect(x - j * 6, y + cw / 2, cw + j * 12, ch - cw / 2 + j * 3);
++      }
++      const img = this.add.image(x + cw / 2, y + ch, teamBust(this, k, cw, ch, { arch: true })).setOrigin(0.5, 1);
++      const rim = this.add.graphics();
++      rim.fillStyle(0xf7f0ed, 0.5);
++      rim.fillRect(x + 20, y + ch + 10, cw - 40, 1);
++      const label = txt(this, x + cw / 2, y + ch + 34, TEAM_NAMES[k], { size: 20, weight: "700", origin: 0.5 });
++      label.setLetterSpacing?.(3);
++      this.page.add([g, img, rim, label]);
++      if (this.tweens) this.tweens.add({ targets: img, alpha: { from: 0, to: 1 }, duration: 600, delay: 120 * k });
+     });
+-    // schede tutte uguali: il team non si seleziona
+-    this.crew.forEach((c) => this.drawCrew(c));
+-    // scheda del progetto
+-    this.frame(40, 400, VIEW.w - 80, 292);
+-    this.rows(56, 416, VIEW.w - 112, [
+-      ["PROGETTO", "O₂RIGIN · MACCHINA COMUNICATIVA"],
+-      ["COMMITTENTE", "BIODOM+"],
+-      ["CONTESTO", "LABORATORIO DI SINTESI · POLITECNICO DI MILANO"],
+-      ["TECNOLOGIA", "PHASER · ARDUINO UNO R4 WIFI"],
+-      ["STATO", "OPERATIVO"],
+-      ["", "GRAZIE PER AVER GIOCATO"]
+-    ], { size: 20, step: 42 });
++    // titoli di coda: righe centrate, sempre più tenui
++    const lines = [
++      ["O₂RIGIN · una macchina comunicativa per BIODOM+", 20, 0.95],
++      ["Laboratorio di Sintesi · Politecnico di Milano", 17, 0.7],
++      ["Phaser · three.js · Arduino UNO R4 WiFi", 15, 0.5],
++      ["grazie per aver giocato", 15, 0.35]
++    ];
++    lines.forEach(([s2, size, a], i) => this.page.add(txt(this, VIEW.w / 2, 540 + i * 34, s2, { size, origin: 0.5 }).setAlpha(a)));
+   }
+ 
+   drawCrew({ g, x, y, cw, label }) {
+diff --git a/src/scenes/EndScene.js b/src/scenes/EndScene.js
+index a78dd32..171fb05 100644
+--- a/src/scenes/EndScene.js
++++ b/src/scenes/EndScene.js
+@@ -4,6 +4,7 @@ import { getOrigin } from "../config/origins.js";
+ import { getRun } from "../systems/RunManager.js";
+ import { getStreet3D, mount3D, LOC_X } from "../world/street3d.js";
+ import { FONT, goTo, fadeIn, VIEW } from "../ui/hud.js";
++import { softPanel } from "../ui/hud.js";
+ 
+ // palette biodom+ (come la scheda delle task)
+ const T = { teal: 0x003f3a, night: 0x16080f, lime: 0xe9ea9f, coral: 0xff6b5a, cream: 0xeeebdf, slate: 0x7b969a };
+@@ -57,12 +58,8 @@ export class EndScene extends Phaser.Scene {
+     // ---- scheda dell'esito (stile delle schede del gioco: petrolio, bordo lime, ombra corallo)
+     const X = 560, Y = 150, W = 640, H = 500;
+     const g = this.add.graphics();
+-    g.fillStyle(T.coral, 1);
+-    g.fillRect(X + 10, Y + 10, W, H);
+-    g.fillStyle(win ? T.teal : T.night, 1);
+-    g.fillRect(X, Y, W, H);
+-    g.lineStyle(3, win ? T.lime : T.coral, 1);
+-    g.strokeRect(X + 1.5, Y + 1.5, W - 3, H - 3);
++    // stile Limbo: vetro scuro con alone di luce, niente ombra piena
++    softPanel(g, X, Y, W, H, { fill: T.night, alpha: 0.88, r: 22 });
+     const text = (x, y, str, size, color, o = {}) =>
+       this.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
+ 
+@@ -113,15 +110,13 @@ export class EndScene extends Phaser.Scene {
+       const draw = (hover) => {
+         b.clear();
+         if (primary) {
+-          b.fillStyle(T.coral, 1);
+-          b.fillRect(x + 6, by2 + 6, w, h);
+           b.fillStyle(hover ? T.cream : T.lime, 1);
+-          b.fillRect(x, by2, w, h);
++          b.fillRoundedRect(x, by2, w, h, 16);
+         } else {
+-          b.fillStyle(hover ? T.lime : T.night, hover ? 0.15 : 1);
+-          b.fillRect(x, by2, w, h);
+-          b.lineStyle(2, T.lime, 1);
+-          b.strokeRect(x + 1, by2 + 1, w - 2, h - 2);
++          b.fillStyle(hover ? T.lime : T.night, hover ? 0.15 : 0.6);
++          b.fillRoundedRect(x, by2, w, h, 16);
++          b.lineStyle(1.5, T.lime, 0.5);
++          b.strokeRoundedRect(x + 1, by2 + 1, w - 2, h - 2, 16);
+         }
+       };
+       draw(false);
+diff --git a/src/scenes/EventScene.js b/src/scenes/EventScene.js
+index 9083fec..33c6546 100644
+--- a/src/scenes/EventScene.js
++++ b/src/scenes/EventScene.js
+@@ -9,6 +9,7 @@ import { snowfall } from "../world/snow.js";
+ import { Hero25 } from "../entities/Hero25.js";
+ import { BioPanel, bioKeys } from "../ui/BioPanel.js";
+ import { alertCue, C, controls, fadeIn, goTo, HEX, toast, txt, VIEW, BRAND } from "../ui/hud.js";
++import { softPanel } from "../ui/hud.js";
+ import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
+ import { airBox, cityChip, goalChip } from "../ui/hud25.js";
+ 
+@@ -295,10 +296,7 @@ export class EventScene extends Phaser.Scene {
+     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(5000);
+     const dim = this.add.rectangle(0, 0, W, H, 0x0b1220, 0.6).setOrigin(0);
+     const card = this.add.graphics();
+-    card.fillStyle(0x060b14, 0.18);
+-    card.fillRoundedRect(W / 2 - 270, H / 2 - 150 + 8, 540, 300, 24);
+-    card.fillStyle(C.c0, 1);
+-    card.fillRoundedRect(W / 2 - 270, H / 2 - 150, 540, 300, 24);
++    softPanel(card, W / 2 - 270, H / 2 - 150, 540, 300, { alpha: 0.95, r: 24 });
+     // X rossa in un cerchio
+     const x = this.add.graphics();
+     x.fillStyle(0x262b2c, 1);
+@@ -668,10 +666,7 @@ export function notification(scene, line) {
+   title.y = -h / 2 + 14;
+   when.y = -h / 2 + 14;
+   t.y = -h / 2 + 32;
+-  g.fillStyle(C.c4, 0.16);
+-  g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 22);
+-  g.fillStyle(C.c0, 0.98);
+-  g.fillRoundedRect(-w / 2, -h / 2, w, h, 22);
++  softPanel(g, -w / 2, -h / 2, w, h, { alpha: 0.95, r: 22 });
+   // icona: cerchio colorato con la foglia
+   const ix = -w / 2 + 40;
+   icon.fillStyle(col, 1);
+diff --git a/src/ui/hud.js b/src/ui/hud.js
+index b1871f2..10b6bff 100644
+--- a/src/ui/hud.js
++++ b/src/ui/hud.js
+@@ -35,16 +35,32 @@ export function txt(scene, x, y, s, { size = 22, color = HEX.c4, origin = 0, wra
+ 
+ export function box(scene, x, y, w, h, { fill = C.c0, alpha = 0.82, border = C.c3, bw = 2, depth } = {}) {
+   const g = scene.add.graphics();
+-  g.fillStyle(fill, alpha);
+-  g.fillRect(x, y, w, h);
+-  if (border !== null) {
+-    g.lineStyle(bw, border, 1);
+-    g.strokeRect(x + bw / 2, y + bw / 2, w - bw, h - bw);
+-  }
++  softPanel(g, x, y, w, h, { fill, alpha, rim: border !== null });
+   if (depth !== undefined) g.setDepth(depth);
+   return g;
+ }
+ 
++// pannello in stile Limbo: vetro scuro nella nebbia, angoli morbidi, un alone di luce attorno
++// al posto dell'ombra piena e un filo chiaro sul bordo alto (la luce arriva da sopra)
++export function softPanel(g, x, y, w, h, { fill = C.c0, alpha = 0.86, r = 18, rim = true, glow = true, accent = null } = {}) {
++  if (glow) for (let k = 1; k <= 4; k++) {
++    g.fillStyle(0xf7f0ed, 0.022);
++    g.fillRoundedRect(x - k * 4, y - k * 4, w + k * 8, h + k * 8, r + k * 4);
++  }
++  g.fillStyle(fill, alpha);
++  g.fillRoundedRect(x, y, w, h, r);
++  if (rim) {
++    g.lineStyle(1, 0xf7f0ed, 0.16);
++    g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, r);
++    g.lineStyle(1.5, 0xf7f0ed, 0.45);
++    g.lineBetween(x + r, y + 1, x + w - r, y + 1);
++  }
++  if (accent !== null) {
++    g.fillStyle(accent, 0.9);
++    g.fillRoundedRect(x + r, y - 1, Math.min(120, w - 2 * r), 3, 1.5);
++  }
++}
++
+ // staffe agli angoli dello schermo (cornice del concept)
+ // cornice agli angoli: nel nuovo stile l'interfaccia è pulita, non si disegna più
+ export function brackets(scene) {
+-- 
+2.43.0
+

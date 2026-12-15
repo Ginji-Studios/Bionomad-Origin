@@ -1,0 +1,493 @@
+From 858490bfe865e378c8e9ecb655b2a3c7b81aea0b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:43:04 +0000
+Subject: [PATCH] =?UTF-8?q?Menu=20pi=C3=B9=20leggibile,=20erba=20e=20loti?=
+ =?UTF-8?q?=20rifatti,=20crediti=20come=20sagome=20in=20controluce?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/creditsArt.js   | 143 ++++++++++++++++++++++------
+ src/art/menuArt.js      | 204 ++++++++++++++++++++++++++++++++--------
+ src/scenes/MenuScene.js |  10 +-
+ 3 files changed, 284 insertions(+), 73 deletions(-)
+
+diff --git a/src/art/creditsArt.js b/src/art/creditsArt.js
+index 83498c8..2c83f0a 100644
+--- a/src/art/creditsArt.js
++++ b/src/art/creditsArt.js
+@@ -16,23 +16,94 @@ function canvas(w, h) {
+   return [c, X];
+ }
+ 
+-// fondo comune: cielo chiaro con un accenno di città e il pavimento
+-function backdrop(X, w, h, floor = true) {
+-  const g = X.createLinearGradient(0, 0, 0, h);
+-  g.addColorStop(0, "#C3CDDA");
+-  g.addColorStop(1, "#E6E9EE");
+-  X.fillStyle = g;
+-  X.fillRect(0, 0, w, h);
+-  X.fillStyle = "rgba(122,142,169,0.35)";
+-  [[0.04, 0.42, 0.14], [0.2, 0.3, 0.1], [0.33, 0.5, 0.16], [0.6, 0.36, 0.12], [0.76, 0.46, 0.18]].forEach(([x, top, bw]) => X.fillRect(x * w, top * h, bw * w, h));
+-  if (floor) {
+-    X.fillStyle = "#CDD2D0";
+-    X.fillRect(0, h * 0.84, w, h * 0.16);
+-    X.fillStyle = "rgba(36,52,75,0.14)";
+-    X.beginPath();
+-    X.ellipse(w / 2, h * 0.86, w * 0.3, 14, 0, 0, 7);
+-    X.fill();
++// fondo comune: il soggetto si disegna su trasparente, il fondo in controluce lo mette limboize()
++function backdrop() {}
++
++// stile Limbo: il soggetto diventa una sagoma scura (i dettagli restano come lievi variazioni di
++// tono), un alone di luce lo stacca dal fondo, dietro nebbia luminosa e una città sfocata.
++// fig: canvas a scala S con il soggetto su trasparente. Ritorna un nuovo canvas della stessa misura.
++const LB = { shadow: "#111B24", deep: "#1C2B39", charcoal: "#2B5D82", c80: "#547A97", c60: "#7D98AD", c40: "#A5B5C2", mineral: "#F7F0ED" };
++function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86 } = {}) {
++  const W = fig.width, H = fig.height;
++  const out = document.createElement("canvas");
++  out.width = W;
++  out.height = H;
++  const X = out.getContext("2d");
++  // nebbia: buio in alto e ai lati, luce lattiginosa dietro al soggetto
++  const sky = X.createLinearGradient(0, 0, 0, H);
++  sky.addColorStop(0, LB.deep);
++  sky.addColorStop(0.55, LB.c80);
++  sky.addColorStop(1, LB.c60);
++  X.fillStyle = sky;
++  X.fillRect(0, 0, W, H);
++  const gl = X.createRadialGradient(W * gx, H * gy, 0, W * gx, H * gy, Math.max(W, H) * 0.62);
++  gl.addColorStop(0, "rgba(247,240,237,0.95)");
++  gl.addColorStop(0.35, "rgba(165,181,194,0.55)");
++  gl.addColorStop(1, "rgba(165,181,194,0)");
++  X.fillStyle = gl;
++  X.fillRect(0, 0, W, H);
++  // città sfocata nella nebbia
++  let sd = 977 * seed;
++  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
++  X.save();
++  X.filter = `blur(${Math.round(W / 90)}px)`;
++  X.fillStyle = "rgba(84,122,151,0.45)";
++  for (let x = -0.05; x < 1.05; ) {
++    const bw = 0.06 + rnd() * 0.1, top = 0.3 + rnd() * 0.3;
++    X.fillRect(x * W, top * H, bw * W, H);
++    if (rnd() < 0.3) X.fillRect((x + bw * 0.45) * W, (top - 0.08) * H, W * 0.008, 0.08 * H);
++    x += bw + rnd() * 0.04;
+   }
++  X.restore();
++  // terreno scuro
++  X.fillStyle = LB.shadow;
++  X.fillRect(0, floor * H, W, H);
++  X.fillStyle = "rgba(165,181,194,0.35)";
++  X.fillRect(0, floor * H, W, Math.max(1, H * 0.004));
++  // sagoma: luminanza del disegno schiacciata nei blu più scuri
++  const t = document.createElement("canvas");
++  t.width = W;
++  t.height = H;
++  const T = t.getContext("2d", { willReadFrequently: true });
++  T.drawImage(fig, 0, 0);
++  const im = T.getImageData(0, 0, W, H), d = im.data;
++  const lo = [11, 18, 25], hi = [40, 58, 74];
++  for (let k = 0; k < d.length; k += 4) {
++    if (!d[k + 3]) continue;
++    const l = (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255;
++    const q = Math.pow(l, 1.4);
++    d[k] = lo[0] + (hi[0] - lo[0]) * q;
++    d[k + 1] = lo[1] + (hi[1] - lo[1]) * q;
++    d[k + 2] = lo[2] + (hi[2] - lo[2]) * q;
++  }
++  T.putImageData(im, 0, 0);
++  // alone di controluce: la sagoma in bianco, sfocata, sotto quella scura
++  const m = document.createElement("canvas");
++  m.width = W;
++  m.height = H;
++  const M = m.getContext("2d");
++  M.drawImage(fig, 0, 0);
++  M.globalCompositeOperation = "source-in";
++  M.fillStyle = LB.mineral;
++  M.fillRect(0, 0, W, H);
++  X.save();
++  X.globalAlpha = 0.55;
++  X.filter = `blur(${Math.max(2, Math.round(W / 70))}px)`;
++  X.drawImage(m, 0, 0);
++  X.restore();
++  X.save();
++  X.globalAlpha = 0.8;
++  X.drawImage(m, -Math.max(1, W / 300), -Math.max(1, W / 300));
++  X.restore();
++  X.drawImage(t, 0, 0);
++  // vignettatura
++  const v = X.createRadialGradient(W * gx, H * gy, Math.min(W, H) * 0.2, W * gx, H * gy, Math.max(W, H) * 0.85);
++  v.addColorStop(0, "rgba(17,27,36,0)");
++  v.addColorStop(1, "rgba(17,27,36,0.75)");
++  X.fillStyle = v;
++  X.fillRect(0, 0, W, H);
++  out._noFilm = true;
++  return out;
+ }
+ 
+ function agave(X, cx, base, h, n, spread, cols = ["#5F8F62", "#76A574", "#4E7C55"]) {
+@@ -169,7 +240,7 @@ export function productArt(scene, kind, w, h) {
+     // HOME HUB: la stessa teca con il bonsai che si vede nel gioco, più grande
+     hub({ X }, cx, base, Math.min(1.25, (h * 0.78) / 218));
+   }
+-  addHiRes(scene, key, c, S);
++  addHiRes(scene, key, limboize(c, w, h, { seed: kind.length, gy: 0.5 }), S);
+   return key;
+ }
+ 
+@@ -200,11 +271,6 @@ export function teamBust(scene, i, w = 176, h = 186) {
+   // forma piena con il contorno a china
+   const sh = (fill, draw, lw = LW) => { X.beginPath(); draw(); if (fill) { X.fillStyle = fill; X.fill(); } if (lw) { X.strokeStyle = INK; X.lineWidth = lw; X.stroke(); } };
+   // fondo: colore del brand e skyline in silhouette
+-  X.fillStyle = o.bg;
+-  X.fillRect(0, 0, w, h);
+-  X.fillStyle = o.sky;
+-  [[0.02, 0.5, 0.13], [0.16, 0.36, 0.09], [0.27, 0.56, 0.15], [0.62, 0.42, 0.1], [0.74, 0.3, 0.07], [0.82, 0.52, 0.18]].forEach(([x, t, bw]) => X.fillRect(x * w, t * h, bw * w, h));
+-  X.fillRect(0.76 * w, 0.18 * h, 2, 0.12 * h);
+   // capelli lunghi dietro
+   if (o.hair_ !== false && TEAM_LOOK[i].hair === "long") {
+     sh(o.hair, () => { X.moveTo(cx - 40, hy - 10); X.quadraticCurveTo(cx - 48, hy + 60, cx - 36, hy + 80); X.lineTo(cx + 36, hy + 80); X.quadraticCurveTo(cx + 48, hy + 60, cx + 40, hy - 10); X.closePath(); });
+@@ -248,14 +314,29 @@ export function teamBust(scene, i, w = 176, h = 186) {
+   if (TEAM_LOOK[i].beard) sh(BR.coral, () => { X.moveTo(cx - 8, hy + 22); X.quadraticCurveTo(cx, hy + 19, cx + 8, hy + 22); X.quadraticCurveTo(cx, hy + 29, cx - 8, hy + 22); X.closePath(); }, 1.6);
+   else { X.strokeStyle = INK; X.lineWidth = 2.4; X.beginPath(); X.moveTo(cx - 7, hy + 21); X.quadraticCurveTo(cx, hy + 26, cx + 7, hy + 21); X.stroke(); }
+   if (TEAM_LOOK[i].glasses) { X.strokeStyle = INK; X.lineWidth = 2.6; X.beginPath(); X.arc(cx - 11, hy + 2, 9, 0, 7); X.moveTo(cx + 20, hy + 2); X.arc(cx + 11, hy + 2, 9, 0, 7); X.moveTo(cx - 2, hy + 1); X.lineTo(cx + 2, hy + 1); X.stroke(); }
+-  // guance
+-  X.fillStyle = "rgba(255,107,90,0.35)"; X.beginPath(); X.ellipse(cx - 18, hy + 14, 5, 3, 0, 0, 7); X.ellipse(cx + 18, hy + 14, 5, 3, 0, 0, 7); X.fill();
+-  // grana da stampa, nei colori veri della presentazione (niente secondo passaggio di palette)
+-  const g = c.getContext("2d", { willReadFrequently: true }), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+-  let sd = 4242 + i;
+-  for (let k = 0; k < d.length; k += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - 0.5) * 22; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+-  g.putImageData(im, 0, 0);
+-  c._noFilm = true;
+-  addHiRes(scene, key, c, S);
++  // sagoma in controluce (come il bambino di Limbo): poi due occhi chiari e gli occhiali come un filo di luce
++  const out = limboize(c, w, h, { seed: i + 3, gx: 0.5, gy: 0.42, floor: 1.1 });
++  const O = out.getContext("2d");
++  O.scale(S, S);
++  O.fillStyle = "rgba(247,240,237,0.95)";
++  O.shadowColor = "rgba(247,240,237,0.8)";
++  O.shadowBlur = 6;
++  O.beginPath();
++  O.ellipse(cx - 11, hy + 2, 2.6, 3.2, 0, 0, 7);
++  O.ellipse(cx + 11, hy + 2, 2.6, 3.2, 0, 0, 7);
++  O.fill();
++  O.shadowBlur = 0;
++  if (TEAM_LOOK[i].glasses) {
++    O.strokeStyle = "rgba(165,181,194,0.55)";
++    O.lineWidth = 1.4;
++    O.beginPath();
++    O.arc(cx - 11, hy + 2, 9, 0, 7);
++    O.moveTo(cx + 20, hy + 2);
++    O.arc(cx + 11, hy + 2, 9, 0, 7);
++    O.moveTo(cx - 2, hy + 1);
++    O.lineTo(cx + 2, hy + 1);
++    O.stroke();
++  }
++  addHiRes(scene, key, out, S);
+   return key;
+ }
+diff --git a/src/art/menuArt.js b/src/art/menuArt.js
+index 2bba070..1264210 100644
+--- a/src/art/menuArt.js
++++ b/src/art/menuArt.js
+@@ -192,34 +192,124 @@ function lightRays(x, W, H, rays) {
+ }
+ 
+ // foglia tonda tipo loto in controluce (come nella grafica biodom): lamina con l'incavo verso il
+-// gambo, bordo appena ondulato, gambo lungo e sottile che sale da terra
+-function lotusLeaf(x, { bx, by, cx, cy, r, tilt, color, seed = 1 }) {
++// gambo, bordo appena ondulato, gambo lungo che si assottiglia salendo da terra.
++// rim = colore del filo di luce sul bordo alto (controluce), null per la sola sagoma
++function lotusLeaf(x, { bx, by, cx, cy, r, tilt, color, seed = 1, rim = null }) {
++  // gambo: forma piena che si stringe verso l'alto, con una curva morbida
++  const w0 = Math.max(3, r * 0.07), w1 = Math.max(1.5, r * 0.03);
++  const mx = bx + (cx - bx) * 0.15 + (seed % 2 ? 14 : -14), my = by - (by - cy) * 0.55;
+   x.fillStyle = color;
+-  x.strokeStyle = color;
+-  x.lineCap = "round";
+-  x.lineWidth = Math.max(2, r * 0.045);
+   x.beginPath();
+-  x.moveTo(bx, by);
+-  x.quadraticCurveTo(bx + (cx - bx) * 0.2, by - (by - cy) * 0.6, cx, cy);
+-  x.stroke();
++  x.moveTo(bx - w0, by);
++  x.quadraticCurveTo(mx - (w0 + w1) / 2, my, cx - w1, cy);
++  x.lineTo(cx + w1, cy);
++  x.quadraticCurveTo(mx + (w0 + w1) / 2, my, bx + w0, by);
++  x.closePath();
++  x.fill();
++  if (rim) {
++    x.strokeStyle = rim;
++    x.globalAlpha = 0.18;
++    x.lineWidth = 1.2;
++    x.beginPath();
++    x.moveTo(bx + w0, by);
++    x.quadraticCurveTo(mx + (w0 + w1) / 2, my, cx + w1, cy);
++    x.stroke();
++    x.globalAlpha = 1;
++  }
+   x.save();
+   x.translate(cx, cy);
+   x.rotate(tilt);
+-  x.scale(1, 0.62);
+-  x.beginPath();
+-  const notch = 0.22;
+-  for (let i = 0; i <= 96; i++) {
+-    const a = notch + (i / 96) * (Math.PI * 2 - notch * 2) + Math.PI / 2;
+-    const rr = r * (1 + 0.018 * Math.sin(i * 0.6 + seed) + 0.008 * Math.sin(i * 1.9 + seed * 2));
+-    const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+-    if (i === 0) x.moveTo(0, 0), x.lineTo(px, py);
+-    else x.lineTo(px, py);
++  // lamina: ellisse schiacciata (la vediamo di tre quarti), incavo verso il gambo,
++  // bordo che si arriccia appena verso il basso ai lati
++  const pts = [];
++  const notch = 0.2, N = 140;
++  for (let i = 0; i <= N; i++) {
++    const a = notch + (i / N) * (Math.PI * 2 - notch * 2) + Math.PI / 2;
++    const rr = r * (1 + 0.022 * Math.sin(i * 0.45 + seed) + 0.01 * Math.sin(i * 1.3 + seed * 2));
++    const px = Math.cos(a) * rr;
++    let py = Math.sin(a) * rr * 0.5;
++    py -= Math.pow(Math.abs(Math.cos(a)), 3) * r * 0.1; // le punte laterali salgono: foglia a coppa vista un po' dall'alto
++    pts.push([px, py]);
+   }
++  x.fillStyle = color;
++  x.beginPath();
++  x.moveTo(0, r * 0.06);
++  pts.forEach(([px, py]) => x.lineTo(px, py));
+   x.closePath();
+   x.fill();
++  if (rim) {
++    // nervature appena più chiare che partono dal centro
++    x.strokeStyle = rim;
++    x.lineCap = "round";
++    x.globalAlpha = 0.07;
++    x.lineWidth = Math.max(1, r * 0.012);
++    for (let k = 1; k < 9; k++) {
++      const [px, py] = pts[Math.round((k / 9) * N)];
++      x.beginPath();
++      x.moveTo(0, r * 0.04);
++      x.quadraticCurveTo(px * 0.5, py * 0.5 - r * 0.04, px * 0.92, py * 0.92);
++      x.stroke();
++    }
++    // filo di luce sul bordo alto, più forte al centro
++    x.lineWidth = Math.max(1.4, r * 0.016);
++    for (let i = 1; i < pts.length; i++) {
++      const [ax, ay] = pts[i - 1], [px, py] = pts[i];
++      if (py > 0) continue; // solo il bordo verso la luce (in alto)
++      x.globalAlpha = 0.55 * Math.max(0, -py / (r * 0.5));
++      x.beginPath();
++      x.moveTo(ax, ay);
++      x.lineTo(px, py);
++      x.stroke();
++    }
++    x.globalAlpha = 1;
++  }
+   x.restore();
+ }
+ 
++// fiore di loto in boccio, in controluce: petali appuntiti a ventaglio su un gambo sottile
++function lotusFlower(x, { bx, by, cx, cy, r, color, rim, glow }) {
++  if (glow) {
++    const g = x.createRadialGradient(cx, cy - r * 0.5, 0, cx, cy - r * 0.5, r * 2.6);
++    g.addColorStop(0, glow);
++    g.addColorStop(1, "rgba(247,240,237,0)");
++    x.fillStyle = g;
++    x.fillRect(cx - r * 3, cy - r * 3.5, r * 6, r * 6);
++  }
++  x.fillStyle = color;
++  x.beginPath();
++  x.moveTo(bx - 3, by);
++  x.quadraticCurveTo(bx + (cx - bx) * 0.6 - 10, by - (by - cy) * 0.5, cx - 1.6, cy);
++  x.lineTo(cx + 1.6, cy);
++  x.quadraticCurveTo(bx + (cx - bx) * 0.6 - 6, by - (by - cy) * 0.5, bx + 3, by);
++  x.closePath();
++  x.fill();
++  // petali: dal più esterno al centrale, ognuno una mandorla appuntita
++  const petals = [[-1.05, 0.78], [1.05, 0.78], [-0.6, 0.95], [0.6, 0.95], [-0.22, 1.05], [0.22, 1.05], [0, 1.12]];
++  for (const [ang, len] of petals) {
++    x.save();
++    x.translate(cx, cy);
++    x.rotate(ang * 0.62);
++    const L = r * len * 1.5, Wd = r * 0.42;
++    x.beginPath();
++    x.moveTo(0, 0);
++    x.bezierCurveTo(-Wd, -L * 0.25, -Wd * 0.7, -L * 0.75, 0, -L);
++    x.bezierCurveTo(Wd * 0.7, -L * 0.75, Wd, -L * 0.25, 0, 0);
++    x.fillStyle = color;
++    x.fill();
++    if (rim) {
++      x.strokeStyle = rim;
++      x.globalAlpha = 0.45;
++      x.lineWidth = 1.3;
++      x.beginPath();
++      x.moveTo(-Wd * 0.55, -L * 0.6);
++      x.bezierCurveTo(-Wd * 0.6, -L * 0.8, -Wd * 0.2, -L * 0.95, 0, -L);
++      x.stroke();
++      x.globalAlpha = 1;
++    }
++    x.restore();
++  }
++}
++
+ // la home: nebbia chiara in alto, Milano (Duomo, Velasca, Pirellone, Unicredit) in tre piani che
+ // svaniscono nello smog, terreno nero in basso dove stanno le voci, foglie di loto in controluce
+ // home come un menu di Limbo: tutto scuro ai bordi, una luce lattiginosa dietro la nebbia a destra,
+@@ -261,38 +351,70 @@ export function menuBackdrop() {
+     x.drawImage(t, 0, 0);
+     x.restore();
+   };
+-  layer(330, P.c40, 160, 1.15, 5, 0.55);
++  layer(330, P.c40, 300, 1.0, 5, 0.55);
+   x.drawImage(smogBand(W, 240, 3, P.mineral, 0.5), 0, 300, W, 240);
+-  layer(400, P.c80, 300, 1.05, 2.5, 0.8);
++  layer(400, P.c80, 420, 0.95, 2.5, 0.8);
+   x.drawImage(smogBand(W, 200, 7, P.c40, 0.4), 0, 420, W, 200);
+   // collina nera che sale da destra (come il pendio del menu di riferimento)
++  const bez = (p0, p1, p2, p3, t) => {
++    const u = 1 - t;
++    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
++  };
++  const prof = [];
++  for (const [a0, a1, a2, a3] of [[[0, 700], [300, 690], [560, 640], [760, 600]], [[760, 600], [940, 566], [1120, 520], [W, 500]]])
++    for (let i = 0; i <= 60; i++) prof.push([bez(a0[0], a1[0], a2[0], a3[0], i / 60), bez(a0[1], a1[1], a2[1], a3[1], i / 60)]);
++  const ridge = (gx) => {
++    for (let i = 1; i < prof.length; i++) if (prof[i][0] >= gx) {
++      const [x0, y0] = prof[i - 1], [x1, y1] = prof[i];
++      return y0 + ((gx - x0) / Math.max(1e-6, x1 - x0)) * (y1 - y0);
++    }
++    return prof[prof.length - 1][1];
++  };
+   x.fillStyle = P.shadow;
+   x.beginPath();
+   x.moveTo(0, H);
+-  x.lineTo(0, 700);
+-  x.bezierCurveTo(300, 690, 560, 640, 760, 600);
+-  x.bezierCurveTo(940, 566, 1120, 520, W, 500);
++  prof.forEach(([px, py]) => x.lineTo(px, py));
+   x.lineTo(W, H);
+   x.closePath();
+   x.fill();
+-  // erba rada sul profilo della collina
+-  x.strokeStyle = P.shadow;
+-  x.lineWidth = 2;
++  // filo di luce sul crinale, si perde verso sinistra
++  const rl = x.createLinearGradient(300, 0, W, 0);
++  rl.addColorStop(0, "rgba(165,181,194,0)");
++  rl.addColorStop(1, "rgba(165,181,194,0.35)");
++  x.strokeStyle = rl;
++  x.lineWidth = 1.5;
++  x.beginPath();
++  prof.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
++  x.stroke();
++  // erba: ciuffi di fili pieni e affusolati che piegano tutti col vento, più fitti verso destra
+   let sd = 5;
+   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+-  const ridge = (gx) => { const t = gx / W; return 700 - 200 * (3 * t * t - 2 * t * t * t) - 0; };
+-  for (let i = 0; i < 180; i++) {
+-    const gx = 380 + rnd() * (W - 380), gy = ridge(gx) + 4, h = 6 + rnd() * 18;
++  x.fillStyle = P.shadow;
++  const blade = (gx, gy, h, lean, w) => {
++    const tx = gx + lean * h, ty = gy - h;
+     x.beginPath();
+-    x.moveTo(gx, gy + 4);
+-    x.quadraticCurveTo(gx + 2, gy - h * 0.5, gx + (rnd() - 0.5) * 9, gy - h);
+-    x.stroke();
++    x.moveTo(gx - w, gy + 3);
++    x.quadraticCurveTo(gx - w * 0.6 + lean * h * 0.3, gy - h * 0.55, tx, ty);
++    x.quadraticCurveTo(gx + w * 0.6 + lean * h * 0.3, gy - h * 0.5, gx + w, gy + 3);
++    x.closePath();
++    x.fill();
++  };
++  for (let gx = 360; gx < W; ) {
++    const dens = (gx - 360) / (W - 360);
++    const n = 3 + Math.floor(rnd() * 5);
++    for (let k = 0; k < n; k++) {
++      const px = gx + (rnd() - 0.5) * 10;
++      const h = (5 + rnd() * 14) * (0.6 + dens * 0.8) * (k === 0 ? 1.3 : 1);
++      blade(px, ridge(px), h, 0.18 + (rnd() - 0.5) * 0.5, 1.1 + rnd() * 0.9);
++    }
++    gx += 10 + rnd() * (34 - dens * 24);
+   }
+-  // foglie di loto in controluce sulla collina
++  // foglie di loto e un fiore in boccio, in controluce sulla collina
++  lotusFlower(x, { bx: 1085, by: ridge(1085) + 4, cx: 1070, cy: 405, r: 36, color: P.shadow, rim: P.mineral, glow: "rgba(247,240,237,0.18)" });
+   for (const l of [
+-    { bx: 1120, by: 600, cx: 1150, cy: 250, r: 130, tilt: 0.28, color: P.shadow, seed: 1 },
+-    { bx: 1040, by: 620, cx: 1000, cy: 400, r: 80, tilt: -0.45, color: P.shadow, seed: 2 },
+-    { bx: 1210, by: 600, cx: 1250, cy: 420, r: 70, tilt: 0.5, color: P.shadow, seed: 3 },
++    { bx: 1120, by: ridge(1120) + 4, cx: 1150, cy: 250, r: 130, tilt: 0.12, color: P.shadow, seed: 1, rim: P.mineral },
++    { bx: 1010, by: ridge(1010) + 4, cx: 980, cy: 420, r: 78, tilt: -0.2, color: P.shadow, seed: 2, rim: P.mineral },
++    { bx: 1220, by: ridge(1220) + 4, cx: 1240, cy: 430, r: 64, tilt: 0.25, color: P.shadow, seed: 3, rim: P.mineral },
+   ]) lotusLeaf(x, l);
+   // vignettatura: i bordi si chiudono nel buio, la colonna di sinistra resta scura per il testo
+   const v = x.createRadialGradient(820, 380, 200, 820, 380, 980);
+@@ -300,11 +422,12 @@ export function menuBackdrop() {
+   v.addColorStop(1, "rgba(17,27,36,0.9)");
+   x.fillStyle = v;
+   x.fillRect(0, 0, W, H);
+-  const lg = x.createLinearGradient(0, 0, 560, 0);
+-  lg.addColorStop(0, "rgba(17,27,36,0.7)");
++  const lg = x.createLinearGradient(0, 0, 720, 0);
++  lg.addColorStop(0, "rgba(17,27,36,0.92)");
++  lg.addColorStop(0.55, "rgba(17,27,36,0.6)");
+   lg.addColorStop(1, "rgba(17,27,36,0)");
+   x.fillStyle = lg;
+-  x.fillRect(0, 0, 560, H);
++  x.fillRect(0, 0, 720, H);
+   c._noFilm = true;
+   return c;
+ }
+@@ -389,6 +512,11 @@ function fogScene(x, W, H, { leaves: leafList, ground = 560, menu = false } = {}
+ 
+ // crediti e team: la stessa nebbia della home, terreno nero più basso, foglie di loto ai due lati
+ export function creditsBackdrop() {
++  // crediti nello stesso buio della home: luce nella nebbia, città sfocata, collina con i loti
++  return menuBackdrop();
++}
++
++export function creditsBackdropLight() {
+   const W = 1280, H = 800;
+   const c = document.createElement("canvas");
+   c.width = W;
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index ce1904d..fcc380b 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -114,7 +114,7 @@ export class MenuScene extends Phaser.Scene {
+     // titolo in alto a sinistra, come il "MENU" di riferimento, e il pay-off sotto
+     if (!this.textures.exists("home_title")) this.textures.addCanvas("home_title", titleArt(64, { color: "#F7F0ED", clean: true }));
+     this.add.image(120, 96, "home_title").setOrigin(0, 0).setDepth(22);
+-    this.add.text(130, 214, "Each breath is a choice", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#7D98AD", resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
++    this.add.text(130, 214, "Each breath is a choice", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setDepth(22).setAlpha(0.72);
+ 
+     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
+     const items = [
+@@ -137,8 +137,10 @@ export class MenuScene extends Phaser.Scene {
+           g.fillStyle(0xf7f0ed, 0.9);
+           g.fillRect(110, y - 12, 3, 24);
+         }
+-        t.setColor(on ? "#F7F0ED" : "#547A97");
+-        t.setShadow(0, 0, "rgba(247,240,237,0.45)", on ? 14 : 0);
++        // voci spente: lo stesso bianco minerale ma velato, mai azzurro (si legge meglio sul buio)
++        t.setColor("#F7F0ED");
++        t.setAlpha(on ? 1 : 0.42);
++        t.setShadow(0, 0, on ? "rgba(247,240,237,0.45)" : "rgba(17,27,36,0.9)", on ? 14 : 6);
+       };
+       const press = () => {
+         Sfx.blip?.();
+@@ -154,7 +156,7 @@ export class MenuScene extends Phaser.Scene {
+     };
+     this.select(0);
+     // piè di pagina: START del dispositivo o una foglia
+-    mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#547A97", [0, 0.5], 12);
++    mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
+     this.plantBtn = this.buttons[1];
+     this.plantLabel = (s) => this.plantBtn.setLabel(s);
+     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));
+-- 
+2.43.0
+

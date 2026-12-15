@@ -5,11 +5,11 @@ import { addHiRes } from "../art/hires.js";
 import { npcKey, WALK_FRAMES } from "../art/people.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 
-// stile della presentazione biodom+: carta crema, inchiostro verde bosco, lime per evidenziare,
-// corallo per l'accento. c0 = carta, c1 = carta in ombra, c2 = evidenziato, c3 = linee e testi
-// secondari, c4 = inchiostro
-export const C = { c0: 0xefeee2, c1: 0xe3e89c, c2: 0x9cbc8a, c3: 0x5d9478, c4: 0x10342b };
-export const HEX = { c0: "#EFEEE2", c1: "#E3E89C", c2: "#9CBC8A", c3: "#2F6B58", c4: "#10342B" };
+// stile a silhouette nello smog (palette biodom): i pannelli sono vetri scuri nella nebbia e il
+// testo è luce. c0 = fondo dei pannelli (deep space blue), c1 = fondo in ombra, c2 = evidenziato
+// (charcoal blue), c3 = linee e testi secondari (charcoal 40%), c4 = testo (mineral white)
+export const C = { c0: 0x1c2b39, c1: 0x547a97, c2: 0x2b5d82, c3: 0xa5b5c2, c4: 0xf7f0ed };
+export const HEX = { c0: "#1C2B39", c1: "#547A97", c2: "#2B5D82", c3: "#A5B5C2", c4: "#F7F0ED" };
 export const Y_ACCENT = 0xe8604b;
 // grottesco pesante come nei titoli della presentazione
 export const FONT = '"Archivo", "Helvetica Neue", Arial, sans-serif';
@@ -35,14 +35,30 @@ export function txt(scene, x, y, s, { size = 22, color = HEX.c4, origin = 0, wra
 
 export function box(scene, x, y, w, h, { fill = C.c0, alpha = 0.82, border = C.c3, bw = 2, depth } = {}) {
   const g = scene.add.graphics();
-  g.fillStyle(fill, alpha);
-  g.fillRect(x, y, w, h);
-  if (border !== null) {
-    g.lineStyle(bw, border, 1);
-    g.strokeRect(x + bw / 2, y + bw / 2, w - bw, h - bw);
-  }
+  softPanel(g, x, y, w, h, { fill, alpha, rim: border !== null });
   if (depth !== undefined) g.setDepth(depth);
   return g;
+}
+
+// pannello in stile Limbo: vetro scuro nella nebbia, angoli morbidi, un alone di luce attorno
+// al posto dell'ombra piena e un filo chiaro sul bordo alto (la luce arriva da sopra)
+export function softPanel(g, x, y, w, h, { fill = C.c0, alpha = 0.86, r = 18, rim = true, glow = true, accent = null } = {}) {
+  if (glow) for (let k = 1; k <= 4; k++) {
+    g.fillStyle(0xf7f0ed, 0.022);
+    g.fillRoundedRect(x - k * 4, y - k * 4, w + k * 8, h + k * 8, r + k * 4);
+  }
+  g.fillStyle(fill, alpha);
+  g.fillRoundedRect(x, y, w, h, r);
+  if (rim) {
+    g.lineStyle(1, 0xf7f0ed, 0.16);
+    g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, r);
+    g.lineStyle(1.5, 0xf7f0ed, 0.45);
+    g.lineBetween(x + r, y + 1, x + w - r, y + 1);
+  }
+  if (accent !== null) {
+    g.fillStyle(accent, 0.9);
+    g.fillRoundedRect(x + r, y - 1, Math.min(120, w - 2 * r), 3, 1.5);
+  }
 }
 
 // staffe agli angoli dello schermo (cornice del concept)
@@ -66,7 +82,7 @@ export function button(scene, x, y, w, h, label, onPress, { primary = false, siz
     g.clear();
     const fillOn = selected || down;
     const r = Math.min(h / 2, 16);
-    g.fillStyle(fillOn ? C.c4 : over ? C.c2 : C.c0, fillOn ? 1 : 0.95);
+    g.fillStyle(fillOn ? C.c4 : over ? C.c2 : C.c0, fillOn ? 1 : 0.82);
     g.fillRoundedRect(0, 0, w, h, r);
     if (!fillOn) {
       g.lineStyle(2, C.c3, 0.7);

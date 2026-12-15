@@ -8,8 +8,8 @@ import { filmOverlay, bandBackdrop } from "./ui/film.js";
 import { filmLook } from "./art/filmLook.js";
 import { installBrand } from "./art/brand.js";
 
-// palette della presentazione biodom+ su tutto quello che Phaser colora (riempimenti, linee,
-// testi, sfondi, tinte): i colori scritti nelle scene vengono riportati sulle rampe del brand
+// palette biodom (blu, stile a silhouette nello smog) su tutto quello che Phaser colora
+// (riempimenti, linee, testi, sfondi, tinte): i colori scritti nelle scene finiscono sulla rampa blu
 installBrand(Phaser);
 
 // stile del riferimento OVUNQUE: ogni disegno che diventa texture (personaggi, zaino, oggetti,
@@ -33,7 +33,7 @@ Phaser.Textures.TextureManager.prototype.addImage = function (key, source, dataS
       c.width = source.width;
       c.height = source.height;
       c.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0);
-      filmLook(c, { grain: 8 });
+      filmLook(c, { grain: 3 });
       return addCanvas0.call(this, key, c);
     } catch {
       // immagine non leggibile (origine diversa): resta com'è
@@ -54,12 +54,12 @@ game.events.once("ready", () => {
     const key = s.sys.settings.key;
     // la strada e il tutorial hanno sotto la via 3D: niente fondo pieno
     if (["TravelScene", "PauseScene", "TutorialScene", "EventScene", "IntroScene", "OutroScene", "EndScene"].includes(key)) continue;
-    s.sys.events.on("create", () => s.cameras.main.setBackgroundColor("#10342B"));
+    s.sys.events.on("create", () => s.cameras.main.setBackgroundColor("#1C2B39"));
   }
 });
-// grana e bande di luce sopra tutto il gioco (stile del riferimento)
+// grana leggera e vignettatura sopra tutto il gioco
 game.events.once("ready", () => filmOverlay(game.canvas));
-// trama sfocata nelle bande ai lati del gioco
+// smog sfumato nelle bande ai lati del gioco
 bandBackdrop();
 setupTouchControls();
 // pagina ricaricata: se l'Arduino era già stato autorizzato, si ricollega da solo
@@ -127,5 +127,7 @@ game.events.on("poststep", () => {
   const top = topScene(sm);
   if (!top) return;
   if (MENU_SCENES.has(top.scene.key)) top.onStart?.();
+  // titolone di un evento aperto: START conferma e apre lo zaino
+  else if (top.confirmCue) top.confirmCue();
   else PauseScene.toggle(game);
 });

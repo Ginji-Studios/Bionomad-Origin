@@ -9,7 +9,7 @@ import { brackets, fadeIn, FONT, goTo, HEX, toast, txt, VIEW, Y_ACCENT } from ".
 import { Sfx } from "../systems/Sfx.js";
 import { plantNav } from "../input/plantNav.js";
 import { drawBiodomLogo } from "../art/logoPath.js";
-import { menuBackdrop as homeArt } from "../art/menuArt.js";
+import { menuBackdrop as homeArt, smogBand, titleArt } from "../art/menuArt.js";
 
 export function ensureMenuBg(scene) {
   if (!scene.textures.exists("menu_bg")) scene.textures.addCanvas("menu_bg", menuBackdrop());
@@ -72,10 +72,31 @@ export class MenuScene extends Phaser.Scene {
     fadeIn(this, 500);
     this._leaving = false;
     setAmbient(null);
-    // homepage come la copertina della presentazione: un'unica immagine 2D ferma (fondo petrolio
-    // con la trama di foglie, skyline di Milano, fiore della copertina, titolo O₂RIGIN sgranato)
+    // homepage a silhouette nello smog: un'unica immagine 2D ferma (nebbia chiara, Milano che svanisce
+    // in tre piani, terreno nero dove stanno le voci, foglie di loto in controluce, titolo scuro)
     if (!this.textures.exists("home_art")) this.textures.addCanvas("home_art", homeArt(this));
     this.add.image(0, 0, "home_art").setOrigin(0);
+    // smog che scorre piano davanti alla città, a velocità diverse (si ripete senza giunture)
+    const band = (key, h, seed, color, alpha) => {
+      if (!this.textures.exists(key)) {
+        const c = smogBand(1280, h, seed, color, alpha);
+        c._noFilm = true;
+        this.textures.addCanvas(key, c);
+      }
+      return key;
+    };
+    this.smog = [
+      [band("menu_smog_a", 260, 31, "#F7F0ED", 0.55), 250, 260, 5, 0.35],
+      [band("menu_smog_b", 200, 37, "#A5B5C2", 0.5), 430, 200, 9, 0.45],
+      [band("menu_smog_c", 170, 41, "#7D98AD", 0.45), 600, 170, 14, 0.4],
+    ].map(([key, y, h, speed, a]) => {
+      const ts = this.add.tileSprite(0, y, 1280, h, key).setOrigin(0).setDepth(5).setAlpha(a);
+      ts.tileScaleX = ts.tileScaleY = 4; // la nuvola è disegnata a 1/4
+      ts.speed = speed;
+      return ts;
+    });
+    // pulviscolo sospeso nella luce
+    this.motes = [...Array(36)].map(() => this.add.circle(560 + Math.random() * 720, 120 + Math.random() * 480, 1 + Math.random() * 1.6, 0xf7f0ed, 0.15 + Math.random() * 0.35).setDepth(6));
     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
     const MONO = '"Roboto Mono", ui-monospace, monospace';
     const mono = (x, y, s, color = LIME, o = [0, 0.5], size = 13) => this.add.text(x, y, s, { fontFamily: MONO, fontSize: `${size}px`, fontStyle: "bold", color, resolution: 2 }).setOrigin(...o).setDepth(22);
@@ -85,12 +106,15 @@ export class MenuScene extends Phaser.Scene {
       c._noFilm = true;
       c.width = 560;
       c.height = 132;
-      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, CREAM);
+      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, "#F7F0ED");
       this.textures.addCanvas("home_biodom", c);
     }
-    this.add.image(58, 58, "home_biodom").setOrigin(0, 0.5).setScale(0.22).setDepth(22);
+    this.add.image(1222, 58, "home_biodom").setOrigin(1, 0.5).setScale(0.22).setDepth(22);
     // pay-off
-    this.add.text(72, 545, "Each breath is a choice", { fontFamily: FONT, fontSize: "20px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+    // titolo in alto a sinistra, come il "MENU" di riferimento, e il pay-off sotto
+    if (!this.textures.exists("home_title")) this.textures.addCanvas("home_title", titleArt(64, { color: "#F7F0ED", clean: true }));
+    this.add.image(120, 96, "home_title").setOrigin(0, 0).setDepth(22);
+    this.add.text(130, 214, "Each breath is a choice", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setDepth(22).setAlpha(0.72);
 
     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
     const items = [
@@ -100,21 +124,23 @@ export class MenuScene extends Phaser.Scene {
     ];
     this.sel = 0;
     this.buttons = items.map(([label, fn], i) => {
-      const y = 610 + i * 56;
+      // voci in colonna sotto il titolo, solo testo: quella attiva si accende, le altre restano nella nebbia
+      const y = 290 + i * 50;
       const g = this.add.graphics().setDepth(21);
-      const num = mono(86, y, `[0${i + 1}]`, LIME, [0, 0.5], 14);
-      const t = this.add.text(150, y, label, { fontFamily: FONT, fontSize: "28px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
-      const z = this.add.zone(70, y - 26, 520, 52).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
+      const t = this.add.text(130, y, label, { fontFamily: FONT, fontSize: "30px", fontStyle: "bold", color: "#7D98AD", resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+      t.setLetterSpacing?.(2);
+      const z = this.add.zone(110, y - 24, 520, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
       const draw = (on) => {
         g.clear();
         if (on) {
-          g.fillStyle(0xff6b5a, 1);
-          g.fillRect(76, y - 18, Math.max(300, t.width + 110), 44);
-          g.fillStyle(0xe9ea9f, 1);
-          g.fillRect(70, y - 24, Math.max(300, t.width + 110), 44);
+          // un filo di luce a sinistra della voce attiva
+          g.fillStyle(0xf7f0ed, 0.9);
+          g.fillRect(110, y - 12, 3, 24);
         }
-        t.setColor(on ? NIGHT : CREAM);
-        num.setColor(on ? TEAL : LIME);
+        // voci spente: lo stesso bianco minerale ma velato, mai azzurro (si legge meglio sul buio)
+        t.setColor("#F7F0ED");
+        t.setAlpha(on ? 1 : 0.42);
+        t.setShadow(0, 0, on ? "rgba(247,240,237,0.45)" : "rgba(17,27,36,0.9)", on ? 14 : 6);
       };
       const press = () => {
         Sfx.blip?.();
@@ -130,17 +156,7 @@ export class MenuScene extends Phaser.Scene {
     };
     this.select(0);
     // piè di pagina: START del dispositivo o una foglia
-    mono(86, 776, "▶ PREMI START O TOCCA UNA FOGLIA", LIME, [0, 0.5], 13);
-    // angoli della cornice come nella slide del logo
-    const fr = this.add.graphics().setDepth(20);
-    fr.lineStyle(2, 0xe9ea9f, 0.8);
-    for (const [x, y, dx, dy] of [[30, 22, 1, 1], [30, 780, 1, -1], [1250, 22, -1, 1], [1250, 780, -1, -1]]) {
-      fr.beginPath();
-      fr.moveTo(x, y + dy * 22);
-      fr.lineTo(x, y);
-      fr.lineTo(x + dx * 22, y);
-      fr.strokePath();
-    }
+    mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
     this.plantBtn = this.buttons[1];
     this.plantLabel = (s) => this.plantBtn.setLabel(s);
     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));
@@ -158,7 +174,15 @@ export class MenuScene extends Phaser.Scene {
     this.buttons?.[0]?.press();
   }
 
-  update() {}
+  update(time, delta) {
+    const dt = delta / 1000;
+    for (const s of this.smog ?? []) s.tilePositionX += (s.speed * dt) / 4;
+    for (const m of this.motes ?? []) {
+      m.x += dt * 6;
+      m.y += Math.sin((time / 1000) * 0.6 + m.x * 0.01) * dt * 3;
+      if (m.x > 1290) m.x = -10;
+    }
+  }
 
   // (animazione del vecchio menu, non più usata)
   _oldUpdate(time, delta) {

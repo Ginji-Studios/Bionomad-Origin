@@ -5,14 +5,14 @@ import { dayTime, failRun, getRun, nextDestination, cityZone, cityTemp, travelTa
 import { Bionomad } from "../systems/Bionomad.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { BioPanel, bioKeys } from "../ui/BioPanel.js";
-import { notification } from "./EventScene.js";
 import { biodomPoster } from "../art/biodom.js";
 import { buildSkyline } from "../world/skyline.js";
 import { Walker, smoothFollow } from "../entities/Walker.js";
 import { npcKey, operatorKey, warmBare } from "../art/people.js";
 import { snowfall } from "../world/snow.js";
 import { careWithPack } from "../entities/packGesture.js";
-import { alertCue, controls, fadeIn, goTo, toast, VIEW } from "../ui/hud.js";
+import { controls, fadeIn, goTo, toast, VIEW } from "../ui/hud.js";
+import { eventCue, headAt } from "../ui/eventCue.js";
 import { Hero25 } from "../entities/Hero25.js";
 import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
 import { actChip, airBox, cityChip, goalChip, placePill } from "../ui/hud25.js";
@@ -128,29 +128,20 @@ export class TravelScene extends Phaser.Scene {
     for (const [x, v] of spots) this.add.image(x, FEET - 38, biodomPoster(this, v)).setOrigin(0.5, 1).setScale(0.88).setDepth(150);
   }
 
-  // notifica del BIONOMAD durante il tragitto: ci si ferma e si fa la task
+  // notifica del BIONOMAD durante il tragitto: il personaggio si ferma, compare il "!",
+  // poi il titolone dell'evento e infine si apre lo zaino
   travelTask() {
     const t = this.travelCare;
-    // il personaggio rallenta da solo (niente stop secco) mentre arriva la notifica,
-    // poi lo zaino si apre quasi subito
-    // prima l'allerta (si continua a camminare), poi la notifica e lo zaino
-    this.alerting = true;
+    this.mode = "busy";
+    this.pad.setVisible(false);
     PlantSensors.send("A");
-    Sfx.heads?.();
-    alertCue(this, () => {
-      this.alerting = false;
-      this.mode = "busy";
+    this.tasks.setTime(t.line);
+    this.tasks.set(this.taskTitle, [t.text, this.goalLabel], 0);
+    eventCue(this, t, () => {
       PlantSensors.send("N");
-      Sfx.announce?.();
-      notification(this, t.line);
-      this.tasks.setTime(t.line);
-      this.tasks.set(this.taskTitle, [t.text, this.goalLabel], 0);
-      this.time.delayedCall(900, () => {
-        this.mode = "bio";
-        this.pad.setVisible(false);
-        this.bio.show(t);
-      });
-    });
+      this.mode = "bio";
+      this.bio.show(t);
+    }, { at: headAt(this, this.player) });
   }
 
   closeTask(ok) {

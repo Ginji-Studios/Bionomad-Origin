@@ -16,23 +16,122 @@ function canvas(w, h) {
   return [c, X];
 }
 
-// fondo comune: cielo chiaro con un accenno di città e il pavimento
-function backdrop(X, w, h, floor = true) {
-  const g = X.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#C3CDDA");
-  g.addColorStop(1, "#E6E9EE");
-  X.fillStyle = g;
-  X.fillRect(0, 0, w, h);
-  X.fillStyle = "rgba(122,142,169,0.35)";
-  [[0.04, 0.42, 0.14], [0.2, 0.3, 0.1], [0.33, 0.5, 0.16], [0.6, 0.36, 0.12], [0.76, 0.46, 0.18]].forEach(([x, top, bw]) => X.fillRect(x * w, top * h, bw * w, h));
-  if (floor) {
-    X.fillStyle = "#CDD2D0";
-    X.fillRect(0, h * 0.84, w, h * 0.16);
-    X.fillStyle = "rgba(36,52,75,0.14)";
-    X.beginPath();
-    X.ellipse(w / 2, h * 0.86, w * 0.3, 14, 0, 0, 7);
-    X.fill();
+// fondo comune: il soggetto si disegna su trasparente, il fondo in controluce lo mette limboize()
+function backdrop() {}
+
+// stile Limbo: il soggetto diventa una sagoma scura (i dettagli restano come lievi variazioni di
+// tono), un alone di luce lo stacca dal fondo, dietro nebbia luminosa e una città sfocata.
+// fig: canvas a scala S con il soggetto su trasparente. Ritorna un nuovo canvas della stessa misura.
+const LB = { shadow: "#111B24", deep: "#1C2B39", charcoal: "#2B5D82", c80: "#547A97", c60: "#7D98AD", c40: "#A5B5C2", mineral: "#F7F0ED" };
+function limboize(fig, w, h, { seed = 1, gx = 0.5, gy = 0.55, floor = 0.86, litPlants = false } = {}) {
+  const W = fig.width, H = fig.height;
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const X = out.getContext("2d");
+  // nebbia: buio in alto e ai lati, luce lattiginosa dietro al soggetto
+  const sky = X.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, LB.deep);
+  sky.addColorStop(0.55, LB.c80);
+  sky.addColorStop(1, LB.c60);
+  X.fillStyle = sky;
+  X.fillRect(0, 0, W, H);
+  const gl = X.createRadialGradient(W * gx, H * gy, 0, W * gx, H * gy, Math.max(W, H) * 0.62);
+  gl.addColorStop(0, "rgba(247,240,237,0.95)");
+  gl.addColorStop(0.35, "rgba(165,181,194,0.55)");
+  gl.addColorStop(1, "rgba(165,181,194,0)");
+  X.fillStyle = gl;
+  X.fillRect(0, 0, W, H);
+  // città sfocata nella nebbia
+  let sd = 977 * seed;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  X.save();
+  X.filter = `blur(${Math.round(W / 90)}px)`;
+  X.fillStyle = "rgba(84,122,151,0.45)";
+  for (let x = -0.05; x < 1.05; ) {
+    const bw = 0.06 + rnd() * 0.1, top = 0.3 + rnd() * 0.3;
+    X.fillRect(x * W, top * H, bw * W, H);
+    if (rnd() < 0.3) X.fillRect((x + bw * 0.45) * W, (top - 0.08) * H, W * 0.008, 0.08 * H);
+    x += bw + rnd() * 0.04;
   }
+  X.restore();
+  // terreno scuro
+  X.fillStyle = LB.shadow;
+  X.fillRect(0, floor * H, W, H);
+  X.fillStyle = "rgba(165,181,194,0.35)";
+  X.fillRect(0, floor * H, W, Math.max(1, H * 0.004));
+  // sagoma: luminanza del disegno schiacciata nei blu più scuri
+  const t = document.createElement("canvas");
+  t.width = W;
+  t.height = H;
+  const T = t.getContext("2d", { willReadFrequently: true });
+  T.drawImage(fig, 0, 0);
+  const im = T.getImageData(0, 0, W, H), d = im.data;
+  const lo = [11, 18, 25], hi = [40, 58, 74];
+  // le piante (pixel verdi del disegno) restano accese: sono la luce dentro il prodotto
+  const lit = document.createElement("canvas");
+  lit.width = W;
+  lit.height = H;
+  const LC = lit.getContext("2d");
+  const li = LC.createImageData(W, H), ld = li.data;
+  let anyLit = false;
+  for (let k = 0; k < d.length; k += 4) {
+    if (!d[k + 3]) continue;
+    if (litPlants && d[k + 1] > d[k] + 12 && d[k + 1] > d[k + 2] - 4) {
+      const l = (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255;
+      const q = 0.55 + 0.45 * l;
+      d[k] = 165 + (247 - 165) * q; d[k + 1] = 181 + (240 - 181) * q; d[k + 2] = 194 + (237 - 194) * q;
+      ld[k] = 247; ld[k + 1] = 240; ld[k + 2] = 237; ld[k + 3] = 255;
+      anyLit = true;
+      continue;
+    }
+    const l = (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255;
+    const q = Math.pow(l, 1.4);
+    d[k] = lo[0] + (hi[0] - lo[0]) * q;
+    d[k + 1] = lo[1] + (hi[1] - lo[1]) * q;
+    d[k + 2] = lo[2] + (hi[2] - lo[2]) * q;
+  }
+  T.putImageData(im, 0, 0);
+  // alone di controluce: la sagoma in bianco, sfocata, sotto quella scura
+  const m = document.createElement("canvas");
+  m.width = W;
+  m.height = H;
+  const M = m.getContext("2d");
+  M.drawImage(fig, 0, 0);
+  M.globalCompositeOperation = "source-in";
+  M.fillStyle = LB.mineral;
+  M.fillRect(0, 0, W, H);
+  X.save();
+  X.globalAlpha = 0.55;
+  X.filter = `blur(${Math.max(2, Math.round(W / 70))}px)`;
+  X.drawImage(m, 0, 0);
+  X.restore();
+  X.save();
+  X.globalAlpha = 0.8;
+  X.drawImage(m, -Math.max(1, W / 300), -Math.max(1, W / 300));
+  X.restore();
+  X.drawImage(t, 0, 0);
+  if (anyLit) {
+    // alone della luce delle piante, dentro e attorno al vetro
+    LC.putImageData(li, 0, 0);
+    X.save();
+    X.globalCompositeOperation = "lighter";
+    X.globalAlpha = 0.5;
+    X.filter = `blur(${Math.max(4, Math.round(W / 40))}px)`;
+    X.drawImage(lit, 0, 0);
+    X.globalAlpha = 0.35;
+    X.filter = `blur(${Math.max(10, Math.round(W / 14))}px)`;
+    X.drawImage(lit, 0, 0);
+    X.restore();
+  }
+  // vignettatura
+  const v = X.createRadialGradient(W * gx, H * gy, Math.min(W, H) * 0.2, W * gx, H * gy, Math.max(W, H) * 0.85);
+  v.addColorStop(0, "rgba(17,27,36,0)");
+  v.addColorStop(1, "rgba(17,27,36,0.75)");
+  X.fillStyle = v;
+  X.fillRect(0, 0, W, H);
+  out._noFilm = true;
+  return out;
 }
 
 function agave(X, cx, base, h, n, spread, cols = ["#5F8F62", "#76A574", "#4E7C55"]) {
@@ -169,7 +268,7 @@ export function productArt(scene, kind, w, h) {
     // HOME HUB: la stessa teca con il bonsai che si vede nel gioco, più grande
     hub({ X }, cx, base, Math.min(1.25, (h * 0.78) / 218));
   }
-  addHiRes(scene, key, c, S);
+  addHiRes(scene, key, limboize(c, w, h, { seed: kind.length, gy: 0.5, litPlants: true }), S);
   return key;
 }
 
@@ -190,8 +289,8 @@ const CREW = [
   { bg: BR.lime, sky: BR.mint, hair: DARK, top: BR.cream, overalls: BR.teal }                                // Marta
 ];
 
-export function teamBust(scene, i, w = 176, h = 186) {
-  const key = `cr_team_${i}_${w}_${h}`;
+export function teamBust(scene, i, w = 176, h = 186, { arch = false } = {}) {
+  const key = `cr_team_${i}_${w}_${h}${arch ? "_arch" : ""}`;
   if (scene.textures.exists(key)) return key;
   const o = { ...TEAM_LOOK[i], ...CREW[i] };
   const [c, X] = canvas(w, h);
@@ -200,11 +299,6 @@ export function teamBust(scene, i, w = 176, h = 186) {
   // forma piena con il contorno a china
   const sh = (fill, draw, lw = LW) => { X.beginPath(); draw(); if (fill) { X.fillStyle = fill; X.fill(); } if (lw) { X.strokeStyle = INK; X.lineWidth = lw; X.stroke(); } };
   // fondo: colore del brand e skyline in silhouette
-  X.fillStyle = o.bg;
-  X.fillRect(0, 0, w, h);
-  X.fillStyle = o.sky;
-  [[0.02, 0.5, 0.13], [0.16, 0.36, 0.09], [0.27, 0.56, 0.15], [0.62, 0.42, 0.1], [0.74, 0.3, 0.07], [0.82, 0.52, 0.18]].forEach(([x, t, bw]) => X.fillRect(x * w, t * h, bw * w, h));
-  X.fillRect(0.76 * w, 0.18 * h, 2, 0.12 * h);
   // capelli lunghi dietro
   if (o.hair_ !== false && TEAM_LOOK[i].hair === "long") {
     sh(o.hair, () => { X.moveTo(cx - 40, hy - 10); X.quadraticCurveTo(cx - 48, hy + 60, cx - 36, hy + 80); X.lineTo(cx + 36, hy + 80); X.quadraticCurveTo(cx + 48, hy + 60, cx + 40, hy - 10); X.closePath(); });
@@ -248,14 +342,34 @@ export function teamBust(scene, i, w = 176, h = 186) {
   if (TEAM_LOOK[i].beard) sh(BR.coral, () => { X.moveTo(cx - 8, hy + 22); X.quadraticCurveTo(cx, hy + 19, cx + 8, hy + 22); X.quadraticCurveTo(cx, hy + 29, cx - 8, hy + 22); X.closePath(); }, 1.6);
   else { X.strokeStyle = INK; X.lineWidth = 2.4; X.beginPath(); X.moveTo(cx - 7, hy + 21); X.quadraticCurveTo(cx, hy + 26, cx + 7, hy + 21); X.stroke(); }
   if (TEAM_LOOK[i].glasses) { X.strokeStyle = INK; X.lineWidth = 2.6; X.beginPath(); X.arc(cx - 11, hy + 2, 9, 0, 7); X.moveTo(cx + 20, hy + 2); X.arc(cx + 11, hy + 2, 9, 0, 7); X.moveTo(cx - 2, hy + 1); X.lineTo(cx + 2, hy + 1); X.stroke(); }
-  // guance
-  X.fillStyle = "rgba(255,107,90,0.35)"; X.beginPath(); X.ellipse(cx - 18, hy + 14, 5, 3, 0, 0, 7); X.ellipse(cx + 18, hy + 14, 5, 3, 0, 0, 7); X.fill();
-  // grana da stampa, nei colori veri della presentazione (niente secondo passaggio di palette)
-  const g = c.getContext("2d", { willReadFrequently: true }), im = g.getImageData(0, 0, c.width, c.height), d = im.data;
-  let sd = 4242 + i;
-  for (let k = 0; k < d.length; k += 4) { sd = (sd * 16807) % 2147483647; const n = (sd / 2147483647 - 0.5) * 22; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
-  g.putImageData(im, 0, 0);
-  c._noFilm = true;
-  addHiRes(scene, key, c, S);
+  // sagoma in controluce: niente occhi accesi, solo gli occhiali come un filo di luce appena visibile
+  const out = limboize(c, w, h, { seed: i + 3, gx: 0.5, gy: 0.42, floor: 1.1 });
+  const O = out.getContext("2d");
+  O.scale(S, S);
+  if (TEAM_LOOK[i].glasses) {
+    O.strokeStyle = "rgba(165,181,194,0.22)";
+    O.lineWidth = 1.4;
+    O.beginPath();
+    O.arc(cx - 11, hy + 2, 9, 0, 7);
+    O.moveTo(cx + 20, hy + 2);
+    O.arc(cx + 11, hy + 2, 9, 0, 7);
+    O.moveTo(cx - 2, hy + 1);
+    O.lineTo(cx + 2, hy + 1);
+    O.stroke();
+  }
+  if (arch) {
+    // ritaglio ad arco (finestra di luce) direttamente nella texture, con il filo chiaro sul bordo
+    const r = w / 2;
+    const path = () => { O.beginPath(); O.moveTo(0, h); O.lineTo(0, r); O.arc(r, r, r, Math.PI, 0); O.lineTo(w, h); O.closePath(); };
+    O.globalCompositeOperation = "destination-in";
+    O.fillStyle = "#000";
+    path();
+    O.fill();
+    O.globalCompositeOperation = "source-over";
+    O.strokeStyle = "rgba(247,240,237,0.4)";
+    O.lineWidth = 1.5;
+    O.beginPath(); O.moveTo(0.75, h); O.lineTo(0.75, r); O.arc(r, r, r - 0.75, Math.PI, 0); O.lineTo(w - 0.75, h); O.stroke();
+  }
+  addHiRes(scene, key, out, S);
   return key;
 }

@@ -8,7 +8,9 @@ import { Bionomad } from "../systems/Bionomad.js";
 import { snowfall } from "../world/snow.js";
 import { Hero25 } from "../entities/Hero25.js";
 import { BioPanel, bioKeys } from "../ui/BioPanel.js";
+import { eventCue, headAt } from "../ui/eventCue.js";
 import { alertCue, C, controls, fadeIn, goTo, HEX, toast, txt, VIEW, BRAND } from "../ui/hud.js";
+import { softPanel } from "../ui/hud.js";
 import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
 import { airBox, cityChip, goalChip } from "../ui/hud25.js";
 
@@ -229,7 +231,9 @@ export class EventScene extends Phaser.Scene {
 
   notify(step, alerted = false) {
     // allerta poco prima di ogni task (non per la sveglia notturna, che ha già il suo risveglio)
-    const upcoming = this.event.steps.slice(this.stepIndex + 1).some((st) => st.type === "bio");
+    // se subito dopo si apre lo zaino, l'interruzione ("!" + titolone) la fa openBio
+    const nextStep = this.event.steps[this.stepIndex + 1];
+    const upcoming = nextStep?.type !== "bio" && this.event.steps.slice(this.stepIndex + 1).some((st) => st.type === "bio");
     if (!alerted && !step.wake && upcoming) {
       PlantSensors.send("A");
       Sfx.heads?.();
@@ -270,18 +274,25 @@ export class EventScene extends Phaser.Scene {
 
   // ---------- pannello del BIONOMAD ----------
 
+  // interruzione: il personaggio si ferma, "!" sopra la testa, titolone dell'evento, poi lo zaino
   openBio(step, emergency = false) {
-    this.mode = "bio";
+    this.mode = "busy";
     this.bioEmergency = emergency;
-    this.bio.show(step, { emergency });
     this.pad.setVisible(false);
+    PlantSensors.send("A");
+    eventCue(this, step, () => {
+      if (this.mode !== "busy") return;
+      this.mode = "bio";
+      this.bio.show(step, { emergency });
+    }, { at: headAt(this, this.player), emergency });
   }
 
   // task fallita: prima la schermata "EVENTO FALLITO", poi (con START) si va avanti
   closeBio(success) {
     if (!success) {
+      // il feedback "non ce l'hai fatta in tempo" l'ha già mostrato lo zaino
       this.bio.close();
-      this.showFailed(() => this.finishBio(false));
+      this.finishBio(false);
       return;
     }
     this.finishBio(true);
@@ -295,10 +306,7 @@ export class EventScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(5000);
     const dim = this.add.rectangle(0, 0, W, H, 0x0b1220, 0.6).setOrigin(0);
     const card = this.add.graphics();
-    card.fillStyle(0x060b14, 0.18);
-    card.fillRoundedRect(W / 2 - 270, H / 2 - 150 + 8, 540, 300, 24);
-    card.fillStyle(C.c0, 1);
-    card.fillRoundedRect(W / 2 - 270, H / 2 - 150, 540, 300, 24);
+    softPanel(card, W / 2 - 270, H / 2 - 150, 540, 300, { alpha: 0.95, r: 24 });
     // X rossa in un cerchio
     const x = this.add.graphics();
     x.fillStyle(0x262b2c, 1);
@@ -377,7 +385,8 @@ export class EventScene extends Phaser.Scene {
       forgot: "NEGLIGENZA · NON L'HAI CURATO IN TEMPO",
       dark: "NEGLIGENZA · IL BIONOMAD È RIMASTO AL BUIO",
       flood: "NEGLIGENZA · TROPPA ACQUA",
-      cold: "NEGLIGENZA · TEMPERATURA SBAGLIATA"
+      cold: "NEGLIGENZA · TEMPERATURA SBAGLIATA",
+      late: "NEGLIGENZA · SEI INTERVENUTO TROPPO TARDI"
     };
     // gioco più semplice: errori che costano la metà
     const cost = { forgot: 0.09, dark: 0.07, flood: 0.07, cold: 0.06 }[type] ?? 0.05;
@@ -385,7 +394,8 @@ export class EventScene extends Phaser.Scene {
     this.player.o2Pop(-1);
     this.addOxygen(-cost, true);
     this.cameras.main.shake(220, 0.006);
-    toast(this, messages[type] ?? "NEGLIGENZA", { y: 640, duration: 2200 });
+    // a task finita il feedback dello zaino dice già com'è andata: niente scritta doppia
+    if (!this.bio?.open || type === "flood") toast(this, messages[type] ?? "NEGLIGENZA", { y: 640, duration: 2200 });
     this.run.negligence = (this.run.negligence ?? 0) + 1;
     this.registry.set("run", this.run);
   }
@@ -668,10 +678,7 @@ export function notification(scene, line) {
   title.y = -h / 2 + 14;
   when.y = -h / 2 + 14;
   t.y = -h / 2 + 32;
-  g.fillStyle(C.c4, 0.16);
-  g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 22);
-  g.fillStyle(C.c0, 0.98);
-  g.fillRoundedRect(-w / 2, -h / 2, w, h, 22);
+  softPanel(g, -w / 2, -h / 2, w, h, { alpha: 0.95, r: 22 });
   // icona: cerchio colorato con la foglia
   const ix = -w / 2 + 40;
   icon.fillStyle(col, 1);

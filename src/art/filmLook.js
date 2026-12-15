@@ -1,10 +1,10 @@
-// Stile della presentazione biodom+ applicato a qualunque disegno o foto (personaggi, zaino,
-// oggetti, illustrazioni del tutorial, crediti, interfacce disegnate, schede città): ogni colore
-// torna sulle rampe del brand (verde bosco → lime → crema, oppure corallo per rossi e incarnati),
-// poi si aggiunge la grana della stampa. Vedi art/brand.js.
+// Palette biodom applicata a qualunque disegno o foto (personaggi, zaino, oggetti, illustrazioni
+// del tutorial, crediti, interfacce disegnate, schede città): ogni colore torna sull'unica rampa
+// blu (ombra → deep space blue → charcoal blue → mineral white) in base alla luminosità, poi si
+// aggiunge una grana da pellicola leggera. Vedi art/brand.js.
 import { brandRGB } from "./brand.js";
 
-export function filmLook(c, { grain = 10, seed = 9, keep, mix, protect = [], keepHue = null } = {}) {
+export function filmLook(c, { grain = 4, seed = 9, keep, mix, protect = [], keepHue = null } = {}) {
   // _film = true vuol dire "già passato dalla vecchia palette": il brand ci passa sopra lo stesso
   if (!c || c._film === "brand" || !c.getContext) return c;
   const w = c.width;

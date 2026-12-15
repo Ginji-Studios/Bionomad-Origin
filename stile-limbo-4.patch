@@ -1,0 +1,358 @@
+From f050eac4c07dc3233ca30cc4b3f8d8adaf8db729 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:38:06 +0000
+Subject: [PATCH] Edifici con finestre sfocate e menu in stile Limbo
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/menuArt.js      | 112 +++++++++++++++++++++++++++++++++++-----
+ src/scenes/MenuScene.js |  75 +++++++++++++++++----------
+ src/world/street3d.js   |  43 +++++++++++++--
+ 3 files changed, 186 insertions(+), 44 deletions(-)
+
+diff --git a/src/art/menuArt.js b/src/art/menuArt.js
+index ff4ab09..2bba070 100644
+--- a/src/art/menuArt.js
++++ b/src/art/menuArt.js
+@@ -133,7 +133,8 @@ function tinted(img, w, h, color) {
+   return t;
+ }
+ // banco di smog: rumore morbido chiaro, più denso al centro della fascia
+-function smogBand(W, h, seed, color, alpha) {
++// (si ripete senza giunture in orizzontale: si può far scorrere come una texture)
++export function smogBand(W, h, seed, color, alpha) {
+   const c = document.createElement("canvas");
+   const sw = Math.ceil(W / 4), sh = Math.ceil(h / 4);
+   c.width = sw;
+@@ -141,12 +142,12 @@ function smogBand(W, h, seed, color, alpha) {
+   const x = c.getContext("2d");
+   const img = x.createImageData(sw, sh), d = img.data;
+   const hsh = (i, j) => { let v = Math.imul(i * 374761393 + j * 668265263 + seed * 2246822519, 1274126177); v ^= v >>> 13; return ((v >>> 0) % 10000) / 10000; };
+-  const vn = (u, v) => { const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = fu * fu * (3 - 2 * fu), b = fv * fv * (3 - 2 * fv);
+-    return (hsh(i, j) * (1 - a) + hsh(i + 1, j) * a) * (1 - b) + (hsh(i, j + 1) * (1 - a) + hsh(i + 1, j + 1) * a) * b; };
++  const vn = (u, v, P) => { const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = fu * fu * (3 - 2 * fu), b = fv * fv * (3 - 2 * fv), i0 = ((i % P) + P) % P, i1 = (i0 + 1) % P;
++    return (hsh(i0, j) * (1 - a) + hsh(i1, j) * a) * (1 - b) + (hsh(i0, j + 1) * (1 - a) + hsh(i1, j + 1) * a) * b; };
+   const [r, g, b] = [1, 3, 5].map((k) => parseInt(color.slice(k, k + 2), 16));
+   for (let y = 0; y < sh; y++) for (let xx = 0; xx < sw; xx++) {
+     let n = 0, amp = 0.55, f = 1;
+-    for (let k = 0; k < 4; k++) { n += amp * vn((xx / sw) * 5 * f, (y / sh) * 1.6 * f); amp *= 0.5; f *= 2; }
++    for (let k = 0; k < 4; k++) { n += amp * vn((xx / sw) * 5 * f, (y / sh) * 1.6 * f, 5 * f); amp *= 0.5; f *= 2; }
+     const band = Math.sin(Math.PI * (y / sh)) ** 1.3;
+     const i = (y * sw + xx) * 4;
+     d[i] = r; d[i + 1] = g; d[i + 2] = b;
+@@ -221,27 +222,110 @@ function lotusLeaf(x, { bx, by, cx, cy, r, tilt, color, seed = 1 }) {
+ 
+ // la home: nebbia chiara in alto, Milano (Duomo, Velasca, Pirellone, Unicredit) in tre piani che
+ // svaniscono nello smog, terreno nero in basso dove stanno le voci, foglie di loto in controluce
+-export function menuBackdrop(scene) {
++// home come un menu di Limbo: tutto scuro ai bordi, una luce lattiginosa dietro la nebbia a destra,
++// Milano sfocata in lontananza, una collina nera che sale da destra con le foglie di loto.
++// Titolo e voci stanno a sinistra, sul buio (li aggiunge MenuScene).
++export function menuBackdrop() {
+   const W = 1280, H = 800;
+   const c = document.createElement("canvas");
+   c.width = W;
+   c.height = H;
+   const x = c.getContext("2d");
+-  fogScene(x, W, H);
+-  // titolo scuro e pulito, nella nebbia
+-  const t = titleArt(170, { color: P.shadow, clean: true });
+-  x.drawImage(t, 110, 250);
++  x.fillStyle = P.shadow;
++  x.fillRect(0, 0, W, H);
++  // luce nella nebbia, spostata a destra
++  const glow = (cx, cy, r, stops) => {
++    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
++    stops.forEach(([o, col]) => g.addColorStop(o, col));
++    x.fillStyle = g;
++    x.fillRect(0, 0, W, H);
++  };
++  glow(820, 380, 760, [[0, P.c60], [0.35, P.charcoal], [0.7, P.deep], [1, "rgba(17,27,36,0)"]]);
++  glow(860, 360, 420, [[0, "rgba(247,240,237,0.75)"], [0.5, "rgba(165,181,194,0.25)"], [1, "rgba(165,181,194,0)"]]);
++  lightRays(x, W, H, [[760, 150, 0.07], [930, 90, 0.06], [1090, 180, 0.05]]);
++  // Milano sfocata: due piani, il più lontano quasi sciolto nella luce
++  const layer = (top, color, dx, sx, blur, alpha) => {
++    const s = document.createElement("canvas");
++    s.width = W;
++    s.height = H;
++    const sc = s.getContext("2d");
++    sc.save();
++    sc.translate(dx, 0);
++    sc.scale(sx, 1);
++    skyline(sc, W, H, top);
++    sc.restore();
++    const t = tinted(s, W, H, color);
++    x.save();
++    x.globalAlpha = alpha;
++    x.filter = `blur(${blur}px)`;
++    x.drawImage(t, 0, 0);
++    x.restore();
++  };
++  layer(330, P.c40, 160, 1.15, 5, 0.55);
++  x.drawImage(smogBand(W, 240, 3, P.mineral, 0.5), 0, 300, W, 240);
++  layer(400, P.c80, 300, 1.05, 2.5, 0.8);
++  x.drawImage(smogBand(W, 200, 7, P.c40, 0.4), 0, 420, W, 200);
++  // collina nera che sale da destra (come il pendio del menu di riferimento)
++  x.fillStyle = P.shadow;
++  x.beginPath();
++  x.moveTo(0, H);
++  x.lineTo(0, 700);
++  x.bezierCurveTo(300, 690, 560, 640, 760, 600);
++  x.bezierCurveTo(940, 566, 1120, 520, W, 500);
++  x.lineTo(W, H);
++  x.closePath();
++  x.fill();
++  // erba rada sul profilo della collina
++  x.strokeStyle = P.shadow;
++  x.lineWidth = 2;
++  let sd = 5;
++  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
++  const ridge = (gx) => { const t = gx / W; return 700 - 200 * (3 * t * t - 2 * t * t * t) - 0; };
++  for (let i = 0; i < 180; i++) {
++    const gx = 380 + rnd() * (W - 380), gy = ridge(gx) + 4, h = 6 + rnd() * 18;
++    x.beginPath();
++    x.moveTo(gx, gy + 4);
++    x.quadraticCurveTo(gx + 2, gy - h * 0.5, gx + (rnd() - 0.5) * 9, gy - h);
++    x.stroke();
++  }
++  // foglie di loto in controluce sulla collina
++  for (const l of [
++    { bx: 1120, by: 600, cx: 1150, cy: 250, r: 130, tilt: 0.28, color: P.shadow, seed: 1 },
++    { bx: 1040, by: 620, cx: 1000, cy: 400, r: 80, tilt: -0.45, color: P.shadow, seed: 2 },
++    { bx: 1210, by: 600, cx: 1250, cy: 420, r: 70, tilt: 0.5, color: P.shadow, seed: 3 },
++  ]) lotusLeaf(x, l);
++  // vignettatura: i bordi si chiudono nel buio, la colonna di sinistra resta scura per il testo
++  const v = x.createRadialGradient(820, 380, 200, 820, 380, 980);
++  v.addColorStop(0, "rgba(17,27,36,0)");
++  v.addColorStop(1, "rgba(17,27,36,0.9)");
++  x.fillStyle = v;
++  x.fillRect(0, 0, W, H);
++  const lg = x.createLinearGradient(0, 0, 560, 0);
++  lg.addColorStop(0, "rgba(17,27,36,0.7)");
++  lg.addColorStop(1, "rgba(17,27,36,0)");
++  x.fillStyle = lg;
++  x.fillRect(0, 0, 560, H);
+   c._noFilm = true;
+   return c;
+ }
+ 
+ // scena di nebbia comune a home e crediti; leaves = foglie di loto (di default a destra)
+-function fogScene(x, W, H, { leaves: leafList, ground = 560 } = {}) {
++function fogScene(x, W, H, { leaves: leafList, ground = 560, menu = false } = {}) {
+   const sky = x.createLinearGradient(0, 0, 0, H);
+-  sky.addColorStop(0, P.c60);
+-  sky.addColorStop(0.3, P.c40);
+-  sky.addColorStop(0.55, "#D9DDE0");
+-  sky.addColorStop(1, P.c40);
++  if (menu) {
++    // home: in alto il buio blu, poi il charcoal blue, la luce bianca dietro la città all'orizzonte
++    sky.addColorStop(0, P.shadow);
++    sky.addColorStop(0.22, P.deep);
++    sky.addColorStop(0.42, P.charcoal);
++    sky.addColorStop(0.6, P.c60);
++    sky.addColorStop(0.72, "#D9DDE0");
++    sky.addColorStop(1, P.c40);
++  } else {
++    sky.addColorStop(0, P.c60);
++    sky.addColorStop(0.3, P.c40);
++    sky.addColorStop(0.55, "#D9DDE0");
++    sky.addColorStop(1, P.c40);
++  }
+   x.fillStyle = sky;
+   x.fillRect(0, 0, W, H);
+   const gl = x.createRadialGradient(W * 0.62, H * 0.5, 10, W * 0.62, H * 0.5, W * 0.55);
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index cf500d6..ce1904d 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -9,7 +9,7 @@ import { brackets, fadeIn, FONT, goTo, HEX, toast, txt, VIEW, Y_ACCENT } from ".
+ import { Sfx } from "../systems/Sfx.js";
+ import { plantNav } from "../input/plantNav.js";
+ import { drawBiodomLogo } from "../art/logoPath.js";
+-import { menuBackdrop as homeArt } from "../art/menuArt.js";
++import { menuBackdrop as homeArt, smogBand, titleArt } from "../art/menuArt.js";
+ 
+ export function ensureMenuBg(scene) {
+   if (!scene.textures.exists("menu_bg")) scene.textures.addCanvas("menu_bg", menuBackdrop());
+@@ -76,6 +76,27 @@ export class MenuScene extends Phaser.Scene {
+     // in tre piani, terreno nero dove stanno le voci, foglie di loto in controluce, titolo scuro)
+     if (!this.textures.exists("home_art")) this.textures.addCanvas("home_art", homeArt(this));
+     this.add.image(0, 0, "home_art").setOrigin(0);
++    // smog che scorre piano davanti alla città, a velocità diverse (si ripete senza giunture)
++    const band = (key, h, seed, color, alpha) => {
++      if (!this.textures.exists(key)) {
++        const c = smogBand(1280, h, seed, color, alpha);
++        c._noFilm = true;
++        this.textures.addCanvas(key, c);
++      }
++      return key;
++    };
++    this.smog = [
++      [band("menu_smog_a", 260, 31, "#F7F0ED", 0.55), 250, 260, 5, 0.35],
++      [band("menu_smog_b", 200, 37, "#A5B5C2", 0.5), 430, 200, 9, 0.45],
++      [band("menu_smog_c", 170, 41, "#7D98AD", 0.45), 600, 170, 14, 0.4],
++    ].map(([key, y, h, speed, a]) => {
++      const ts = this.add.tileSprite(0, y, 1280, h, key).setOrigin(0).setDepth(5).setAlpha(a);
++      ts.tileScaleX = ts.tileScaleY = 4; // la nuvola è disegnata a 1/4
++      ts.speed = speed;
++      return ts;
++    });
++    // pulviscolo sospeso nella luce
++    this.motes = [...Array(36)].map(() => this.add.circle(560 + Math.random() * 720, 120 + Math.random() * 480, 1 + Math.random() * 1.6, 0xf7f0ed, 0.15 + Math.random() * 0.35).setDepth(6));
+     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
+     const MONO = '"Roboto Mono", ui-monospace, monospace';
+     const mono = (x, y, s, color = LIME, o = [0, 0.5], size = 13) => this.add.text(x, y, s, { fontFamily: MONO, fontSize: `${size}px`, fontStyle: "bold", color, resolution: 2 }).setOrigin(...o).setDepth(22);
+@@ -85,12 +106,15 @@ export class MenuScene extends Phaser.Scene {
+       c._noFilm = true;
+       c.width = 560;
+       c.height = 132;
+-      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, "#1C2B39");
++      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, "#F7F0ED");
+       this.textures.addCanvas("home_biodom", c);
+     }
+-    this.add.image(58, 58, "home_biodom").setOrigin(0, 0.5).setScale(0.22).setDepth(22);
++    this.add.image(1222, 58, "home_biodom").setOrigin(1, 0.5).setScale(0.22).setDepth(22);
+     // pay-off
+-    this.add.text(72, 590, "Each breath is a choice", { fontFamily: FONT, fontSize: "20px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
++    // titolo in alto a sinistra, come il "MENU" di riferimento, e il pay-off sotto
++    if (!this.textures.exists("home_title")) this.textures.addCanvas("home_title", titleArt(64, { color: "#F7F0ED", clean: true }));
++    this.add.image(120, 96, "home_title").setOrigin(0, 0).setDepth(22);
++    this.add.text(130, 214, "Each breath is a choice", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#7D98AD", resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+ 
+     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
+     const items = [
+@@ -100,21 +124,21 @@ export class MenuScene extends Phaser.Scene {
+     ];
+     this.sel = 0;
+     this.buttons = items.map(([label, fn], i) => {
+-      const y = 645 + i * 46;
++      // voci in colonna sotto il titolo, solo testo: quella attiva si accende, le altre restano nella nebbia
++      const y = 290 + i * 50;
+       const g = this.add.graphics().setDepth(21);
+-      const num = mono(86, y, `[0${i + 1}]`, LIME, [0, 0.5], 14);
+-      const t = this.add.text(150, y, label, { fontFamily: FONT, fontSize: "28px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+-      const z = this.add.zone(70, y - 26, 520, 52).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
++      const t = this.add.text(130, y, label, { fontFamily: FONT, fontSize: "30px", fontStyle: "bold", color: "#7D98AD", resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
++      t.setLetterSpacing?.(2);
++      const z = this.add.zone(110, y - 24, 520, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
+       const draw = (on) => {
+         g.clear();
+         if (on) {
+-          g.fillStyle(0xff6b5a, 1);
+-          g.fillRect(76, y - 18, Math.max(300, t.width + 110), 44);
+-          g.fillStyle(0xe9ea9f, 1);
+-          g.fillRect(70, y - 24, Math.max(300, t.width + 110), 44);
++          // un filo di luce a sinistra della voce attiva
++          g.fillStyle(0xf7f0ed, 0.9);
++          g.fillRect(110, y - 12, 3, 24);
+         }
+-        t.setColor(on ? NIGHT : CREAM);
+-        num.setColor(on ? TEAL : LIME);
++        t.setColor(on ? "#F7F0ED" : "#547A97");
++        t.setShadow(0, 0, "rgba(247,240,237,0.45)", on ? 14 : 0);
+       };
+       const press = () => {
+         Sfx.blip?.();
+@@ -130,18 +154,7 @@ export class MenuScene extends Phaser.Scene {
+     };
+     this.select(0);
+     // piè di pagina: START del dispositivo o una foglia
+-    mono(86, 776, "▶ PREMI START O TOCCA UNA FOGLIA", LIME, [0, 0.5], 13);
+-    // angoli della cornice come nella slide del logo
+-    const fr = this.add.graphics().setDepth(20);
+-    for (const [x, y, dx, dy] of [[30, 22, 1, 1], [30, 780, 1, -1], [1250, 22, -1, 1], [1250, 780, -1, -1]]) {
+-      // in alto sulla nebbia chiara: scuri; in basso sul terreno nero: chiari
+-      fr.lineStyle(2, y < 400 ? 0x1c2b39 : 0xe9ea9f, 0.8);
+-      fr.beginPath();
+-      fr.moveTo(x, y + dy * 22);
+-      fr.lineTo(x, y);
+-      fr.lineTo(x + dx * 22, y);
+-      fr.strokePath();
+-    }
++    mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#547A97", [0, 0.5], 12);
+     this.plantBtn = this.buttons[1];
+     this.plantLabel = (s) => this.plantBtn.setLabel(s);
+     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));
+@@ -159,7 +172,15 @@ export class MenuScene extends Phaser.Scene {
+     this.buttons?.[0]?.press();
+   }
+ 
+-  update() {}
++  update(time, delta) {
++    const dt = delta / 1000;
++    for (const s of this.smog ?? []) s.tilePositionX += (s.speed * dt) / 4;
++    for (const m of this.motes ?? []) {
++      m.x += dt * 6;
++      m.y += Math.sin((time / 1000) * 0.6 + m.x * 0.01) * dt * 3;
++      if (m.x > 1290) m.x = -10;
++    }
++  }
+ 
+   // (animazione del vecchio menu, non più usata)
+   _oldUpdate(time, delta) {
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index b29e67c..36ca848 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -693,7 +693,44 @@ while (rowX < LEVEL.end + 28) {
+ }
+ // massa di città in sagoma (stile Limbo): un blocco basso in un solo colore scuro, la nebbia lo
+ // schiarisce con la distanza. Serve solo da tessuto urbano tra un monumento e l'altro.
+-function silBlock(cx, z, w, h, d) { pmesh(scene, new THREE.BoxGeometry(w, h, d), '#10342b', cx, h / 2, z, 0); }
++// Sagome lontane "fotografiche" (non passano dalla stampa a tre inchiostri): blu profondo pieno,
++// griglia di finestre appena più chiara, foschia che sale dal basso e bordi sfocati se lontane.
++const SIL = '#16222e';
++function silTexture(w, h, paint, { ppu = 8, windows = true, blur = 0, seed = 1 } = {}) {
++  const W = Math.max(8, Math.round(w * ppu)), H = Math.max(8, Math.round(h * ppu));
++  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
++  const g = cv.getContext('2d'); g.save(); g.scale(ppu, ppu); paint(g, w, h); g.restore();
++  g.globalCompositeOperation = 'source-in'; g.fillStyle = SIL; g.fillRect(0, 0, W, H);
++  g.globalCompositeOperation = 'source-atop';
++  if (windows) {
++    const r = mulberry32(seed * 7717), fw = 0.55 * ppu, fh = 0.75 * ppu;
++    for (let y = 1.2 * ppu; y < H - 1.5 * ppu; y += 1.5 * ppu) for (let x = 0.6 * ppu; x < W - fw; x += 1.25 * ppu) {
++      const v = r(); g.fillStyle = `rgba(165,181,194,${v < 0.04 ? 0.42 : 0.08 + v * 0.08})`; g.fillRect(x, y, fw, fh);
++    }
++  }
++  // la foschia del suolo schiarisce la base delle sagome
++  const gr = g.createLinearGradient(0, 0, 0, H);
++  gr.addColorStop(0, 'rgba(165,181,194,0)'); gr.addColorStop(0.65, 'rgba(165,181,194,0.08)'); gr.addColorStop(1, 'rgba(165,181,194,0.42)');
++  g.fillStyle = gr; g.fillRect(0, 0, W, H);
++  g.globalCompositeOperation = 'source-over';
++  let out = cv;
++  if (blur) { out = document.createElement('canvas'); out.width = W; out.height = H; const o = out.getContext('2d'); o.filter = `blur(${blur}px)`; o.drawImage(cv, 0, 0); }
++  const t = new THREE.CanvasTexture(out); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
++  return t;
++}
++function silPlane(w, h, paint, x, z, opts) {
++  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: silTexture(w, h, paint, opts), transparent: true, alphaTest: 0.02, depthWrite: false }));
++  m.position.set(x, h / 2, z); m.renderOrder = -1; scene.add(m); return m;
++}
++// facciate a finestre per il tessuto di città (poche varianti, riusate)
++const SIL_FACES = [1, 2, 3].map((k) => new THREE.MeshBasicMaterial({ map: silTexture(8, 20, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }, { seed: k }) }));
++const SIL_SIDE = new THREE.MeshBasicMaterial({ color: SIL });
++function silBlock(cx, z, w, h, d) {
++  const face = SIL_FACES[Math.floor(rand() * SIL_FACES.length)].clone();
++  face.map = face.map.clone(); face.map.needsUpdate = true; face.map.repeat.set(w / 8, h / 20); face.map.wrapS = face.map.wrapT = THREE.RepeatWrapping;
++  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [SIL_SIDE, SIL_SIDE, SIL_SIDE, SIL_SIDE, face, SIL_SIDE]);
++  m.position.set(cx, h / 2, z); scene.add(m);
++}
+ // skyline lontano: sagome di edifici REALI di ogni città, disegnate di profilo e messe in fila
+ // dietro la via, nello smog. Misure in metri, già ridotte (circa 1/3 del vero).
+ const SKY = {
+@@ -737,9 +774,9 @@ const SKY = {
+   const span = LEVEL.end + 160;
+   for (const [z, off] of [[-88, -50], [-125, -30]]) {
+     const step = span / Math.max(1, SKY.length);
+-    SKY.forEach(([, w, h, paint], i) => {
++    SKY.forEach(([name, w, h, paint], i) => {
+       const x = off + i * step + R(-step * 0.15, step * 0.15), sc = z < -100 ? 1.25 : 1;
+-      cutout(scene, w * sc, h * sc, (g, W, H) => { g.save(); g.scale(sc, sc); paint(g, W / sc, H / sc); g.restore(); }, x, (h * sc) / 2, z, 6);
++      silPlane(w * sc, h * sc, (g, W, H) => { g.save(); g.scale(sc, sc); paint(g, W / sc, H / sc); g.restore(); }, x, z, { windows: !/Masjid|Humayun|Bhavan|kirkja|Ráðhús|TV Tower/.test(name), blur: z < -100 ? 3 : 1.2, seed: i + 1 });
+     });
+   }
+ })();
+-- 
+2.43.0
+

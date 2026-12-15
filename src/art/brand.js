@@ -1,33 +1,39 @@
-// Palette della presentazione biodom+ e "traduttore" di colori.
+// Palette biodom (blu) e "traduttore" di colori per lo stile a silhouette nello smog.
 // Ogni colore del gioco (riempimenti, linee, testi, sfondi delle camere, tinte, illustrazioni,
-// foto) viene riportato su due rampe del brand in base alla sua luminosità:
-//  - rampa verde: verde bosco → verde → salvia → menta → lime → crema
-//  - rampa corallo, per rossi, arancioni e incarnati: verde bosco → rosso → corallo → rosa
-// I colori del brand restano identici, quindi si possono usare direttamente.
+// foto) viene riportato su un'unica rampa in base alla sua luminosità:
+//   ombra (sagome) → deep space blue → charcoal blue → charcoal 80/60/40% → mineral white (luce)
+// I colori della palette restano identici, quindi si possono usare direttamente.
 
 export const BRAND = {
-  ink: "#10342B",
-  forest: "#18443A",
-  green: "#2F6B58",
-  sage: "#5D9478",
-  mint: "#9CBC8A",
-  lime: "#E3E89C",
-  cream: "#EFEEE2",
-  red: "#B2402F",
-  coral: "#E8604B",
-  blush: "#F7C6B6"
+  shadow: "#111B24", // sagome in primo piano: il blu più profondo, quasi nero
+  deep: "#1C2B39", // deep space blue
+  charcoal: "#2B5D82", // charcoal blue
+  charcoal80: "#547A97",
+  charcoal60: "#7D98AD",
+  charcoal40: "#A5B5C2",
+  mineral: "#F7F0ED", // mineral white: luce, testi chiari
+  // nomi della palette precedente, tenuti per chi li usa ancora
+  ink: "#111B24",
+  forest: "#1C2B39",
+  green: "#2B5D82",
+  sage: "#547A97",
+  mint: "#7D98AD",
+  lime: "#A5B5C2",
+  cream: "#F7F0ED",
+  red: "#2B5D82",
+  coral: "#7D98AD",
+  blush: "#A5B5C2"
 };
 export const BRAND_INT = Object.fromEntries(Object.entries(BRAND).map(([k, v]) => [k, parseInt(v.slice(1), 16)]));
 
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const lum = ([r, g, b]) => (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-// le tappe stanno alla luminosità del colore stesso: così un colore del brand torna uguale
+// le tappe stanno alla luminosità del colore stesso: così un colore della palette torna uguale
 const stops = (list, top) => {
   const s = list.map((h) => [lum(rgb(h)), rgb(h)]).sort((a, b) => a[0] - b[0]);
   return [[0, s[0][1]], ...s, [1, top]];
 };
-const GREEN = stops([BRAND.ink, BRAND.forest, BRAND.green, BRAND.sage, BRAND.mint, BRAND.lime, BRAND.cream], rgb(BRAND.cream));
-const CORAL = stops([BRAND.ink, BRAND.red, BRAND.coral, BRAND.blush], [252, 230, 222]);
+const RAMP = stops([BRAND.shadow, BRAND.deep, BRAND.charcoal, BRAND.charcoal80, BRAND.charcoal60, BRAND.charcoal40, BRAND.mineral], rgb(BRAND.mineral));
 
 function rampAt(R, v) {
   for (let i = 1; i < R.length; i++)
@@ -42,17 +48,7 @@ function rampAt(R, v) {
 
 // un colore qualunque → colore del brand (stessa luminosità, rampa verde o corallo)
 export function brandRGB(r, g, b) {
-  const mx = Math.max(r, g, b);
-  const mn = Math.min(r, g, b);
-  const sat = mx ? (mx - mn) / mx : 0;
-  let hue = 0;
-  if (mx !== mn) {
-    if (mx === r) hue = (60 * ((g - b) / (mx - mn)) + 360) % 360;
-    else if (mx === g) hue = 60 * ((b - r) / (mx - mn)) + 120;
-    else hue = 60 * ((r - g) / (mx - mn)) + 240;
-  }
-  const warm = sat > 0.2 && (hue < 38 || hue > 320);
-  return rampAt(warm ? CORAL : GREEN, (0.3 * r + 0.59 * g + 0.11 * b) / 255);
+  return rampAt(RAMP, (0.3 * r + 0.59 * g + 0.11 * b) / 255);
 }
 
 export function brandInt(c) {

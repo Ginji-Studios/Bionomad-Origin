@@ -1,0 +1,740 @@
+From 3d2aeb19f3fc85c78069f436011c327a15b9eeee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:33:35 +0000
+Subject: [PATCH] Sfondi, home, crediti e pannelli in stile Limbo
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- skyline lontano con sagome di edifici reali di ogni città (Velasca,
+  Pirellone, Unicredit, Bosco Verticale, Palazzo Lombardia; Jama Masjid,
+  Tomba di Humayun, TV Tower, Rashtrapati Bhavan, Civic Centre; Höfðatorg,
+  Landakotskirkja, Smáratorg, Ráðhús) su due piani di nebbia
+- tessuto di città lontano in blocchi a sagoma piena
+- niente grana di stampa né tratto tremolante: forme pulite, grana leggera
+- home: nebbia chiara, Milano in tre piani, terreno nero, foglie di loto in
+  controluce, titolo scuro e pulito
+- crediti sulla stessa scena; pannelli e pulsanti scuri semitrasparenti con
+  testo chiaro (C/HEX di hud.js invertiti), niente ombre piene sfalsate
+- scelta città con schede scure
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/filmLook.js         |   2 +-
+ src/art/menuArt.js          | 167 ++++++++++++++++++++++++------------
+ src/main.js                 |   2 +-
+ src/scenes/CreditsScene.js  |   2 +-
+ src/scenes/MenuScene.js     |  13 +--
+ src/scenes/SetupScene.js    |  64 +++++++-------
+ src/scenes/TutorialScene.js |  11 ++-
+ src/ui/film.js              |   2 +-
+ src/ui/hud.js               |  12 +--
+ src/ui/hud25.js             |  14 ++-
+ src/world/street3d.js       |  72 +++++++++++++---
+ 11 files changed, 232 insertions(+), 129 deletions(-)
+
+diff --git a/src/art/filmLook.js b/src/art/filmLook.js
+index 3311c09..6c20a49 100644
+--- a/src/art/filmLook.js
++++ b/src/art/filmLook.js
+@@ -4,7 +4,7 @@
+ // aggiunge una grana da pellicola leggera. Vedi art/brand.js.
+ import { brandRGB } from "./brand.js";
+ 
+-export function filmLook(c, { grain = 10, seed = 9, keep, mix, protect = [], keepHue = null } = {}) {
++export function filmLook(c, { grain = 4, seed = 9, keep, mix, protect = [], keepHue = null } = {}) {
+   // _film = true vuol dire "già passato dalla vecchia palette": il brand ci passa sopra lo stesso
+   if (!c || c._film === "brand" || !c.getContext) return c;
+   const w = c.width;
+diff --git a/src/art/menuArt.js b/src/art/menuArt.js
+index 8c8afd1..ff4ab09 100644
+--- a/src/art/menuArt.js
++++ b/src/art/menuArt.js
+@@ -54,7 +54,7 @@ function grow(c, r, color) {
+ }
+ 
+ // titolo O₂RIGIN: grottesco largo e pesante, crema, bordi sgranati, contorno petrolio
+-export function titleArt(size = 168) {
++export function titleArt(size = 168, { color = P.cream, clean = false } = {}) {
+   const c = document.createElement("canvas");
+   c.width = Math.round(size * 6.4);
+   c.height = Math.round(size * 1.55);
+@@ -63,7 +63,7 @@ export function titleArt(size = 168) {
+     x.font = `900 ${px}px "Archivo", "Archivo Black", Arial Black, sans-serif`;
+     if ("fontStretch" in x) x.fontStretch = "expanded";
+   };
+-  x.fillStyle = P.cream;
++  x.fillStyle = color;
+   x.textBaseline = "alphabetic";
+   const base = Math.round(size * 1.08), x0 = Math.round(size * 0.12);
+   font(size);
+@@ -74,6 +74,11 @@ export function titleArt(size = 168) {
+   const w2 = x.measureText("2").width;
+   font(size);
+   x.fillText("RIGIN", x0 + wO + w2 + size * 0.03, base);
++  // versione pulita (home a silhouette): lettere nette, nessun contorno
++  if (clean) {
++    c._noFilm = true;
++    return c;
++  }
+   const rough = roughen(c, { blur: size / 90, grain: 0.42, seed: 3 });
+   const out = document.createElement("canvas");
+   out.width = c.width;
+@@ -185,18 +190,69 @@ function lightRays(x, W, H, rays) {
+   x.restore();
+ }
+ 
+-// la home: cielo di smog, skyline a tre piani, pianta in controluce, titolo
+-export function menuBackdrop(scene, heroCv) {
++// foglia tonda tipo loto in controluce (come nella grafica biodom): lamina con l'incavo verso il
++// gambo, bordo appena ondulato, gambo lungo e sottile che sale da terra
++function lotusLeaf(x, { bx, by, cx, cy, r, tilt, color, seed = 1 }) {
++  x.fillStyle = color;
++  x.strokeStyle = color;
++  x.lineCap = "round";
++  x.lineWidth = Math.max(2, r * 0.045);
++  x.beginPath();
++  x.moveTo(bx, by);
++  x.quadraticCurveTo(bx + (cx - bx) * 0.2, by - (by - cy) * 0.6, cx, cy);
++  x.stroke();
++  x.save();
++  x.translate(cx, cy);
++  x.rotate(tilt);
++  x.scale(1, 0.62);
++  x.beginPath();
++  const notch = 0.22;
++  for (let i = 0; i <= 96; i++) {
++    const a = notch + (i / 96) * (Math.PI * 2 - notch * 2) + Math.PI / 2;
++    const rr = r * (1 + 0.018 * Math.sin(i * 0.6 + seed) + 0.008 * Math.sin(i * 1.9 + seed * 2));
++    const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
++    if (i === 0) x.moveTo(0, 0), x.lineTo(px, py);
++    else x.lineTo(px, py);
++  }
++  x.closePath();
++  x.fill();
++  x.restore();
++}
++
++// la home: nebbia chiara in alto, Milano (Duomo, Velasca, Pirellone, Unicredit) in tre piani che
++// svaniscono nello smog, terreno nero in basso dove stanno le voci, foglie di loto in controluce
++export function menuBackdrop(scene) {
+   const W = 1280, H = 800;
+   const c = document.createElement("canvas");
+   c.width = W;
+   c.height = H;
+   const x = c.getContext("2d");
+-  const img = (k) => scene.textures.get("brand_" + k).getSourceImage();
+-  smogSky(x, W, H);
+-  lightRays(x, W, H, [[760, 120, 0.1], [930, 70, 0.08], [1080, 160, 0.07]]);
++  fogScene(x, W, H);
++  // titolo scuro e pulito, nella nebbia
++  const t = titleArt(170, { color: P.shadow, clean: true });
++  x.drawImage(t, 110, 250);
++  c._noFilm = true;
++  return c;
++}
++
++// scena di nebbia comune a home e crediti; leaves = foglie di loto (di default a destra)
++function fogScene(x, W, H, { leaves: leafList, ground = 560 } = {}) {
++  const sky = x.createLinearGradient(0, 0, 0, H);
++  sky.addColorStop(0, P.c60);
++  sky.addColorStop(0.3, P.c40);
++  sky.addColorStop(0.55, "#D9DDE0");
++  sky.addColorStop(1, P.c40);
++  x.fillStyle = sky;
++  x.fillRect(0, 0, W, H);
++  const gl = x.createRadialGradient(W * 0.62, H * 0.5, 10, W * 0.62, H * 0.5, W * 0.55);
++  gl.addColorStop(0, "rgba(247,240,237,0.9)");
++  gl.addColorStop(0.4, "rgba(247,240,237,0.35)");
++  gl.addColorStop(1, "rgba(247,240,237,0)");
++  x.fillStyle = gl;
++  x.fillRect(0, 0, W, H);
++  lightRays(x, W, H, [[700, 140, 0.12], [880, 80, 0.1], [1040, 170, 0.08]]);
+   // tre piani di skyline: più sono lontani, più lo smog li schiarisce
+-  const layer = (top, color, dx, sx, seed) => {
++  const layer = (top, color, dx, sx) => {
+     const s = document.createElement("canvas");
+     s.width = W;
+     s.height = H;
+@@ -206,62 +262,63 @@ export function menuBackdrop(scene, heroCv) {
+     sc.scale(sx, 1);
+     skyline(sc, W, H, top);
+     sc.restore();
+-    const r = roughen(s, { blur: 1.2, grain: 0.35, seed });
+-    x.drawImage(tinted(r, W, H, color), 0, 0);
++    x.drawImage(tinted(s, W, H, color), 0, 0);
+   };
+-  layer(330, P.c60, -180, 1.25, 11);
+-  x.drawImage(smogBand(W, 220, 3, P.c40, 0.8), 0, 300, W, 220);
+-  layer(400, P.c80, 120, 1.1, 12);
+-  x.drawImage(smogBand(W, 200, 7, P.c40, 0.65), 0, 400, W, 200);
+-  layer(470, P.shadow, 0, 1, 5);
+-  // nebbia bassa che sale dalla strada davanti allo skyline
+-  x.drawImage(smogBand(W, 180, 13, P.c60, 0.35), 0, 640, W, 180);
+-  // la pianta della copertina in controluce: solo la sagoma, che entra da destra
+-  const f = img("fiore.png");
+-  const fh = 820, fw = (fh * f.width) / f.height;
+-  x.drawImage(tinted(f, fw, fh, P.shadow), W - fw + 40, -30, fw, fh);
+-  // titolo chiaro davanti a tutto
+-  const t = titleArt(190);
+-  x.drawImage(t, 117, 255);
+-  // il personaggio in sagoma sul tetto, rivolto verso il titolo
+-  if (heroCv) {
+-    const hh = 230, hw = (hh * heroCv.width) / heroCv.height, fx = 1190, fy = 601;
+-    x.save();
+-    x.translate(fx + hw / 2, fy - hh * 0.985);
+-    x.scale(-1, 1);
+-    x.drawImage(tinted(heroCv, hw * 2, hh * 2, P.shadow), 0, 0, hw, hh);
+-    x.restore();
++  layer(340, "#B9C4CE", -220, 1.3);
++  x.drawImage(smogBand(W, 220, 3, P.mineral, 0.75), 0, 330, W, 220);
++  layer(400, P.c60, 140, 1.12);
++  x.drawImage(smogBand(W, 200, 7, P.mineral, 0.55), 0, 420, W, 200);
++  layer(470, P.c80, -40, 1);
++  x.drawImage(smogBand(W, 160, 11, P.c40, 0.5), 0, 480, W, 160);
++  // foglie di loto in controluce a destra, di profondità diverse (le più lontane più chiare);
++  // i gambi partono sotto il terreno
++  const leaves = leafList ?? [
++    { bx: 1080, by: 640, cx: 1100, cy: 330, r: 105, tilt: -0.25, color: P.c80, seed: 4 },
++    { bx: 1150, by: 660, cx: 1185, cy: 170, r: 140, tilt: 0.3, color: P.shadow, seed: 1 },
++    { bx: 1100, by: 680, cx: 1060, cy: 455, r: 80, tilt: -0.45, color: P.shadow, seed: 2 },
++    { bx: 1230, by: 700, cx: 1255, cy: 470, r: 70, tilt: 0.45, color: P.shadow, seed: 3 },
++  ];
++  for (const l of leaves) lotusLeaf(x, l);
++  // terreno nero: una collinetta morbida che chiude in basso
++  x.fillStyle = P.shadow;
++  x.beginPath();
++  x.moveTo(0, H);
++  x.lineTo(0, ground);
++  x.bezierCurveTo(260, ground - 30, 520, ground - 12, 760, ground);
++  x.bezierCurveTo(980, ground + 12, 1140, ground - 20, W, ground - 12);
++  x.lineTo(W, H);
++  x.closePath();
++  x.fill();
++  // erba rada sul bordo del terreno
++  x.strokeStyle = P.shadow;
++  x.lineWidth = 2;
++  let sd = 5;
++  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
++  for (let i = 0; i < 160; i++) {
++    const gx = rnd() * W, gy = ground - 5 + Math.sin(gx / 90) * 8, h = 6 + rnd() * 16;
++    x.beginPath();
++    x.moveTo(gx, gy + 4);
++    x.quadraticCurveTo(gx + 2, gy - h * 0.5, gx + (rnd() - 0.5) * 8, gy - h);
++    x.stroke();
+   }
+-  c._noFilm = true;
+-  return c;
+ }
+ 
+-// crediti e team: lo stesso cielo di smog, piante in controluce ai lati, appena velate
+-export function creditsBackdrop(scene) {
++// crediti e team: la stessa nebbia della home, terreno nero più basso, foglie di loto ai due lati
++export function creditsBackdrop() {
+   const W = 1280, H = 800;
+   const c = document.createElement("canvas");
+   c.width = W;
+   c.height = H;
+   const x = c.getContext("2d");
+-  const img = (k) => scene.textures.get("brand_" + k).getSourceImage();
+-  smogSky(x, W, H, { glowX: 0.5, glowY: 0.42 });
+-  lightRays(x, W, H, [[420, 140, 0.08], [700, 90, 0.07], [980, 150, 0.06]]);
+-  const put = (k, px, py, h, color, flip = false) => {
+-    const im = img(k), w = (h * im.width) / im.height;
+-    const sil = tinted(im, w, h, color);
+-    x.save();
+-    if (flip) {
+-      x.translate(px + w, py);
+-      x.scale(-1, 1);
+-      x.drawImage(sil, 0, 0, w, h);
+-    } else x.drawImage(sil, px, py, w, h);
+-    x.restore();
+-  };
+-  put("monstera.png", -260, -120, 760, P.deep);
+-  put("statua.png", -60, 420, 470, P.c80);
+-  put("dionea.png", W - 470, 180, 700, P.deep);
+-  put("petri.png", W - 250, -40, 300, P.c80);
+-  x.drawImage(smogBand(W, 260, 21, P.c40, 0.55), 0, 560, W, 260);
++  fogScene(x, W, H, {
++    ground: 700,
++    leaves: [
++      { bx: 60, by: 760, cx: 40, cy: 160, r: 120, tilt: -0.3, color: P.shadow, seed: 5 },
++      { bx: 140, by: 760, cx: 170, cy: 420, r: 80, tilt: 0.35, color: P.c80, seed: 6 },
++      { bx: 1180, by: 760, cx: 1230, cy: 200, r: 130, tilt: 0.3, color: P.shadow, seed: 1 },
++      { bx: 1120, by: 760, cx: 1080, cy: 470, r: 75, tilt: -0.4, color: P.c80, seed: 2 },
++    ],
++  });
+   c._noFilm = true;
+   return c;
+ }
+diff --git a/src/main.js b/src/main.js
+index 8e47f3e..61d7879 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -33,7 +33,7 @@ Phaser.Textures.TextureManager.prototype.addImage = function (key, source, dataS
+       c.width = source.width;
+       c.height = source.height;
+       c.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0);
+-      filmLook(c, { grain: 8 });
++      filmLook(c, { grain: 3 });
+       return addCanvas0.call(this, key, c);
+     } catch {
+       // immagine non leggibile (origine diversa): resta com'è
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index f110832..cf7898e 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -82,7 +82,7 @@ export class CreditsScene extends Phaser.Scene {
+     this._leaving = false;
+     fadeIn(this, 300);
+     setAmbient(null);
+-    // crediti e team su uno sfondo 2D fermo che richiama la presentazione (monstera, dionea, Petri, statua)
++    // crediti e team sulla stessa nebbia della home: terreno nero, foglie di loto in controluce
+     if (!this.textures.exists("credits_art")) this.textures.addCanvas("credits_art", creditsBackdrop(this));
+     this.add.image(0, 0, "credits_art").setOrigin(0);
+     brackets(this);
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index 4134603..cf500d6 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -72,8 +72,8 @@ export class MenuScene extends Phaser.Scene {
+     fadeIn(this, 500);
+     this._leaving = false;
+     setAmbient(null);
+-    // homepage come la copertina della presentazione: un'unica immagine 2D ferma (fondo petrolio
+-    // con la trama di foglie, skyline di Milano, fiore della copertina, titolo O₂RIGIN sgranato)
++    // homepage a silhouette nello smog: un'unica immagine 2D ferma (nebbia chiara, Milano che svanisce
++    // in tre piani, terreno nero dove stanno le voci, foglie di loto in controluce, titolo scuro)
+     if (!this.textures.exists("home_art")) this.textures.addCanvas("home_art", homeArt(this));
+     this.add.image(0, 0, "home_art").setOrigin(0);
+     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
+@@ -85,12 +85,12 @@ export class MenuScene extends Phaser.Scene {
+       c._noFilm = true;
+       c.width = 560;
+       c.height = 132;
+-      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, CREAM);
++      drawBiodomLogo(c.getContext("2d"), 4, 4, 120, "#1C2B39");
+       this.textures.addCanvas("home_biodom", c);
+     }
+     this.add.image(58, 58, "home_biodom").setOrigin(0, 0.5).setScale(0.22).setDepth(22);
+     // pay-off
+-    this.add.text(72, 545, "Each breath is a choice", { fontFamily: FONT, fontSize: "20px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
++    this.add.text(72, 590, "Each breath is a choice", { fontFamily: FONT, fontSize: "20px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+ 
+     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
+     const items = [
+@@ -100,7 +100,7 @@ export class MenuScene extends Phaser.Scene {
+     ];
+     this.sel = 0;
+     this.buttons = items.map(([label, fn], i) => {
+-      const y = 610 + i * 56;
++      const y = 645 + i * 46;
+       const g = this.add.graphics().setDepth(21);
+       const num = mono(86, y, `[0${i + 1}]`, LIME, [0, 0.5], 14);
+       const t = this.add.text(150, y, label, { fontFamily: FONT, fontSize: "28px", fontStyle: "bold", color: CREAM, resolution: 2 }).setOrigin(0, 0.5).setDepth(22);
+@@ -133,8 +133,9 @@ export class MenuScene extends Phaser.Scene {
+     mono(86, 776, "▶ PREMI START O TOCCA UNA FOGLIA", LIME, [0, 0.5], 13);
+     // angoli della cornice come nella slide del logo
+     const fr = this.add.graphics().setDepth(20);
+-    fr.lineStyle(2, 0xe9ea9f, 0.8);
+     for (const [x, y, dx, dy] of [[30, 22, 1, 1], [30, 780, 1, -1], [1250, 22, -1, 1], [1250, 780, -1, -1]]) {
++      // in alto sulla nebbia chiara: scuri; in basso sul terreno nero: chiari
++      fr.lineStyle(2, y < 400 ? 0x1c2b39 : 0xe9ea9f, 0.8);
+       fr.beginPath();
+       fr.moveTo(x, y + dy * 22);
+       fr.lineTo(x, y);
+diff --git a/src/scenes/SetupScene.js b/src/scenes/SetupScene.js
+index 75950f4..4bf593b 100644
+--- a/src/scenes/SetupScene.js
++++ b/src/scenes/SetupScene.js
+@@ -149,14 +149,14 @@ export class SetupScene extends Phaser.Scene {
+     this.layer = this.add.container(0, 0);
+     // intestazione: carta con ombra, titolo e logo biodom+ vero
+     const h = this.add.graphics();
+-    paperBox(h, 40, 30, VIEW.w - 80, 60, { shadow: 5 });
+-    this.head = txt(this, 66, 60, "Scegli la città", { size: 24, weight: "500", origin: [0, 0.5], color: "#1B1F1C" });
++    paperBox(h, 40, 30, VIEW.w - 80, 60, { fill: 0x1c2b39, alpha: 0.82, ink: 0xa5b5c2, bw: 1 });
++    this.head = txt(this, 66, 60, "Scegli la città", { size: 24, weight: "500", origin: [0, 0.5], color: "#F7F0ED" });
+     if (!this.textures.exists("setup_biodom")) {
+       const c = document.createElement("canvas");
+       c._noFilm = true;
+       c.width = 440;
+       c.height = 100;
+-      drawBiodomLogo(c.getContext("2d"), 2, 4, 90, "#1B1F1C");
++      drawBiodomLogo(c.getContext("2d"), 2, 4, 90, "#F7F0ED");
+       this.textures.addCanvas("setup_biodom", c);
+     }
+     this.add.image(VIEW.w - 66, 60, "setup_biodom").setOrigin(1, 0.5).setScale(0.36);
+@@ -166,11 +166,11 @@ export class SetupScene extends Phaser.Scene {
+     f.fillRoundedRect(VIEW.w / 2 - 110, 716, 220, 40, 3);
+     this.foot = txt(this, VIEW.w / 2, 736, "← →   CAMBIA CITTÀ", { size: 13, color: "#D9DCD4", origin: 0.5 });
+     const nb = this.add.graphics();
+-    nb.fillStyle(0x5aa83a, 1);
++    nb.fillStyle(0x7d98ad, 1);
+     nb.fillRect(VIEW.w - 262, 712, 210, 56);
+-    nb.fillStyle(0x0e120f, 1);
++    nb.fillStyle(0xf7f0ed, 1);
+     nb.fillRoundedRect(VIEW.w - 268, 706, 210, 56, 3);
+-    txt(this, VIEW.w - 248, 734, "Avanti  →", { size: 20, weight: "500", origin: [0, 0.5], color: "#EEF0EA" });
++    txt(this, VIEW.w - 248, 734, "Avanti  →", { size: 20, weight: "500", origin: [0, 0.5], color: "#1C2B39" });
+     this.add.zone(VIEW.w - 268, 706, 210, 56).setOrigin(0).setInteractive({ useHandCursor: true }).on("pointerup", () => this.confirm());
+     const kb = this.input.keyboard;
+     kb.on("keydown-LEFT", () => this.move(-1));
+@@ -199,19 +199,19 @@ export class SetupScene extends Phaser.Scene {
+       const o = ORIGINS.find((v) => v.id === id);
+       const H = 540;
+       const g = this.add.graphics();
+-      paperBox(g, x, y, W, H, { shadow: sel ? 7 : 0, bw: sel ? 2.5 : 1.5, ink: sel ? 0x1b1f1c : 0x4a514b });
++      paperBox(g, x, y, W, H, { fill: 0x1c2b39, alpha: 0.85, bw: sel ? 2 : 1, ink: sel ? 0xf7f0ed : 0x7d98ad });
+       this.layer.add(g);
+       if (sel) {
+         const tg = this.add.graphics();
+-        tg.fillStyle(0x5aa83a, 1);
++        tg.fillStyle(0x7d98ad, 1);
+         tg.fillRect(x + W / 2 - 66, y - 13, 132, 26);
+-        tg.lineStyle(1.5, 0x0e120f, 1);
++        tg.lineStyle(1.5, 0xf7f0ed, 1);
+         tg.strokeRect(x + W / 2 - 66, y - 13, 132, 26);
+         this.layer.add(tg);
+-        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATA", { size: 11, weight: "500", origin: 0.5, color: "#0E120F" }));
++        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATA", { size: 11, weight: "500", origin: 0.5, color: "#1C2B39" }));
+       }
+-      this.layer.add(txt(this, x + 16, y + 26, CODE[id], { size: 12, color: "#6C7369", origin: [0, 0.5] }));
+-      this.layer.add(txt(this, x + W - 16, y + 26, NICE[id], { size: 22, weight: "500", origin: [1, 0.5], color: "#1B1F1C" }));
++      this.layer.add(txt(this, x + 16, y + 26, CODE[id], { size: 12, color: "#A5B5C2", origin: [0, 0.5] }));
++      this.layer.add(txt(this, x + W - 16, y + 26, NICE[id], { size: 22, weight: "500", origin: [1, 0.5], color: "#F7F0ED" }));
+       // foto della città in duotono secondo lo smog, come nella slide "Emergenza sanitaria"
+       const img = this.add.image(x + 16, y + 48, duoCard(this, id, W - 32, 200)).setOrigin(0);
+       img.setDisplaySize(W - 32, 200);
+@@ -219,30 +219,30 @@ export class SetupScene extends Phaser.Scene {
+       const lt = this.add.text(x + 28, y + 62, NICE[id], { fontFamily: '"Roboto Mono", monospace', fontSize: "12px", color: "#EEEBDF", backgroundColor: "#16080F", padding: { x: 7, y: 4 }, resolution: 2 }).setOrigin(0);
+       this.layer.add(lt);
+       const fr = this.add.graphics();
+-      fr.lineStyle(1.5, 0x1b1f1c, 1);
++      fr.lineStyle(1.5, 0xf7f0ed, 1);
+       fr.strokeRect(x + 16, y + 48, W - 32, 200);
+       this.layer.add(fr);
+       const rows = [["PM2.5", `${o.pm25} µg/m³`], ["INQUINAMENTO", AIR[id]], ["DIFFICOLTÀ", LEVEL[id]]];
+       rows.forEach(([label, value], k) => {
+         const ry = y + 262 + k * 50;
+         const rg = this.add.graphics();
+-        rg.lineStyle(1.5, 0x1b1f1c, 0.3);
++        rg.lineStyle(1.5, 0xf7f0ed, 0.3);
+         rg.strokeRect(x + 16, ry, W - 32, 40);
+         this.layer.add(rg);
+-        this.layer.add(txt(this, x + 30, ry + 20, label, { size: 13, color: "#2A2F2B", origin: [0, 0.5] }));
++        this.layer.add(txt(this, x + 30, ry + 20, label, { size: 13, color: "#A5B5C2", origin: [0, 0.5] }));
+         if (typeof value === "number") {
+           for (let q = 0; q < 3; q++) {
+             const bx = x + W - 30 - (3 - q) * 24;
+             if (q < value) {
+-              rg.fillStyle(sel ? 0x0e120f : 0x7d857b, 1);
++              rg.fillStyle(sel ? 0xf7f0ed : 0x547a97, 1);
+               rg.fillRect(bx, ry + 14, 18, 12);
+             } else {
+-              rg.lineStyle(1.5, 0x3b423c, 1);
++              rg.lineStyle(1.5, 0xa5b5c2, 1);
+               rg.strokeRect(bx, ry + 14, 18, 12);
+             }
+           }
+         } else {
+-          const vt = txt(this, x + W - 30, ry + 20, value, { size: 13, color: "#1B1F1C", origin: [1, 0.5] });
++          const vt = txt(this, x + W - 30, ry + 20, value, { size: 13, color: "#F7F0ED", origin: [1, 0.5] });
+           this.layer.add(vt);
+           if (k === 1) {
+             rg.fillStyle(DOT[id], 1);
+@@ -253,15 +253,15 @@ export class SetupScene extends Phaser.Scene {
+       const by = y + 420;
+       const bg = this.add.graphics();
+       if (sel) {
+-        bg.fillStyle(0x0e120f, 1);
++        bg.fillStyle(0xf7f0ed, 1);
+         bg.fillRect(x + 16, by, W - 32, 46);
+       } else {
+-        bg.lineStyle(1.5, 0x1b1f1c, 1);
++        bg.lineStyle(1.5, 0xf7f0ed, 1);
+         bg.strokeRect(x + 16, by, W - 32, 46);
+       }
+       this.layer.add(bg);
+-      this.layer.add(txt(this, x + W / 2, by + 23, DIFF[id], { size: 15, weight: "500", origin: 0.5, color: sel ? "#EEF0EA" : "#1B1F1C" }));
+-      this.layer.add(txt(this, x + 16, by + 74, NOTE[id], { size: 11, color: "#6C7369", origin: [0, 0.5] }));
++      this.layer.add(txt(this, x + W / 2, by + 23, DIFF[id], { size: 15, weight: "500", origin: 0.5, color: sel ? "#1C2B39" : "#F7F0ED" }));
++      this.layer.add(txt(this, x + 16, by + 74, NOTE[id], { size: 11, color: "#A5B5C2", origin: [0, 0.5] }));
+       const z = this.add.zone(x, y, W, H).setOrigin(0).setInteractive({ useHandCursor: true });
+       z.on("pointerup", () => (this.city === id ? this.confirm() : this.pickCity(id)));
+       this.layer.add(z);
+@@ -295,12 +295,12 @@ export class SetupScene extends Phaser.Scene {
+       const sel = id === this.op;
+       const x = x0 + i * (W + G), y = 124 - (sel ? 14 : 0);
+       const g = this.add.graphics();
+-      paperBox(g, x, y, W, H, { shadow: sel ? 7 : 0, bw: sel ? 2.5 : 1.5, ink: sel ? 0x1b1f1c : 0x4a514b });
++      paperBox(g, x, y, W, H, { fill: 0x1c2b39, alpha: 0.85, bw: sel ? 2 : 1, ink: sel ? 0xf7f0ed : 0x7d98ad });
+       g.fillStyle(l, 1);
+       g.fillRect(x + 16, y + 48, W - 32, 380);
+       g.fillStyle(d, 1);
+       g.fillRect(x + 16, y + 360, W - 32, 68);
+-      g.lineStyle(1.5, 0x1b1f1c, 1);
++      g.lineStyle(1.5, 0xf7f0ed, 1);
+       g.strokeRect(x + 16, y + 48, W - 32, 380);
+       this.layer.add(g);
+       const key = `op_preview_${this.city}_${look}`;
+@@ -314,26 +314,26 @@ export class SetupScene extends Phaser.Scene {
+       this.layer.add(img);
+       if (sel) {
+         const tg = this.add.graphics();
+-        tg.fillStyle(0x5aa83a, 1);
++        tg.fillStyle(0x7d98ad, 1);
+         tg.fillRect(x + W / 2 - 66, y - 13, 132, 26);
+-        tg.lineStyle(1.5, 0x0e120f, 1);
++        tg.lineStyle(1.5, 0xf7f0ed, 1);
+         tg.strokeRect(x + W / 2 - 66, y - 13, 132, 26);
+         this.layer.add(tg);
+-        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATO", { size: 11, weight: "500", origin: 0.5, color: "#0E120F" }));
++        this.layer.add(txt(this, x + W / 2, y, "SELEZIONATO", { size: 11, weight: "500", origin: 0.5, color: "#1C2B39" }));
+       }
+-      this.layer.add(txt(this, x + 16, y + 26, `OP-0${i + 1}`, { size: 12, color: "#6C7369", origin: [0, 0.5] }));
+-      this.layer.add(txt(this, x + W - 16, y + 26, name, { size: 22, weight: "500", origin: [1, 0.5], color: "#1B1F1C" }));
++      this.layer.add(txt(this, x + 16, y + 26, `OP-0${i + 1}`, { size: 12, color: "#A5B5C2", origin: [0, 0.5] }));
++      this.layer.add(txt(this, x + W - 16, y + 26, name, { size: 22, weight: "500", origin: [1, 0.5], color: "#F7F0ED" }));
+       const by = y + 448;
+       const bg = this.add.graphics();
+       if (sel) {
+-        bg.fillStyle(0x0e120f, 1);
++        bg.fillStyle(0xf7f0ed, 1);
+         bg.fillRect(x + 16, by, W - 32, 46);
+       } else {
+-        bg.lineStyle(1.5, 0x1b1f1c, 1);
++        bg.lineStyle(1.5, 0xf7f0ed, 1);
+         bg.strokeRect(x + 16, by, W - 32, 46);
+       }
+       this.layer.add(bg);
+-      this.layer.add(txt(this, x + W / 2, by + 23, sel ? "Gioca con questo personaggio" : "Seleziona", { size: 15, weight: "500", origin: 0.5, color: sel ? "#EEF0EA" : "#1B1F1C" }));
++      this.layer.add(txt(this, x + W / 2, by + 23, sel ? "Gioca con questo personaggio" : "Seleziona", { size: 15, weight: "500", origin: 0.5, color: sel ? "#1C2B39" : "#F7F0ED" }));
+       const z = this.add.zone(x, y, W, H).setOrigin(0).setInteractive({ useHandCursor: true });
+       z.on("pointerup", () => (this.op === id ? this.confirm() : this.pickOp(id)));
+       this.layer.add(z);
+diff --git a/src/scenes/TutorialScene.js b/src/scenes/TutorialScene.js
+index 328270e..5225f42 100644
+--- a/src/scenes/TutorialScene.js
++++ b/src/scenes/TutorialScene.js
+@@ -135,13 +135,12 @@ export class TutorialScene extends Phaser.Scene {
+   skipBtn() {
+     const x = VIEW.w - 214, y = VIEW.h - 74;
+     const g = this.add.graphics().setDepth(1700);
+-    g.fillStyle(C.coral, 1);
+-    g.fillRect(x + 5, y + 5, 180, 48);
+-    g.fillStyle(C.lime, 1);
++    // vetro scuro con filo chiaro, come gli altri pannelli (niente ombra piena da stampa)
++    g.fillStyle(0x1c2b39, 0.82);
+     g.fillRect(x, y, 180, 48);
+-    g.lineStyle(2.5, C.night, 1);
+-    g.strokeRect(x, y, 180, 48);
+-    this.add.text(x + 90, y + 24, "SALTA ▶▶", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: HEX.night, resolution: 2 }).setOrigin(0.5).setDepth(1701);
++    g.lineStyle(1, 0xf7f0ed, 0.6);
++    g.strokeRect(x + 0.5, y + 0.5, 179, 47);
++    this.add.text(x + 90, y + 24, "SALTA ▶▶", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0.5).setDepth(1701);
+     this.add.zone(x, y, 180, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(1702).on("pointerup", () => this.onStart());
+   }
+ 
+diff --git a/src/ui/film.js b/src/ui/film.js
+index 612cf97..49f891a 100644
+--- a/src/ui/film.js
++++ b/src/ui/film.js
+@@ -25,7 +25,7 @@ export function filmOverlay(canvas, parent = document.getElementById("game")) {
+   const style = document.createElement("style");
+   style.textContent = `
+     #film { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+-    #film { background-image: url(${noiseTile()}); background-size: 256px 256px; mix-blend-mode: overlay; opacity: .16; }
++    #film { background-image: url(${noiseTile()}); background-size: 256px 256px; mix-blend-mode: overlay; opacity: .07; }
+     /* bordi che si chiudono nel buio: la luce resta al centro, come un vecchio obiettivo */
+     #film-vignette { position: absolute; pointer-events: none; z-index: 5;
+       background: radial-gradient(ellipse 75% 70% at 50% 45%, rgba(17,27,36,0) 55%, rgba(17,27,36,.42) 82%, rgba(17,27,36,.78) 100%); }
+diff --git a/src/ui/hud.js b/src/ui/hud.js
+index 3b75e80..b1871f2 100644
+--- a/src/ui/hud.js
++++ b/src/ui/hud.js
+@@ -5,11 +5,11 @@ import { addHiRes } from "../art/hires.js";
+ import { npcKey, WALK_FRAMES } from "../art/people.js";
+ import { Bionomad, IDEAL } from "../systems/Bionomad.js";
+ 
+-// stile della presentazione biodom+: carta crema, inchiostro verde bosco, lime per evidenziare,
+-// corallo per l'accento. c0 = carta, c1 = carta in ombra, c2 = evidenziato, c3 = linee e testi
+-// secondari, c4 = inchiostro
+-export const C = { c0: 0xefeee2, c1: 0xe3e89c, c2: 0x9cbc8a, c3: 0x5d9478, c4: 0x10342b };
+-export const HEX = { c0: "#EFEEE2", c1: "#E3E89C", c2: "#9CBC8A", c3: "#2F6B58", c4: "#10342B" };
++// stile a silhouette nello smog (palette biodom): i pannelli sono vetri scuri nella nebbia e il
++// testo è luce. c0 = fondo dei pannelli (deep space blue), c1 = fondo in ombra, c2 = evidenziato
++// (charcoal blue), c3 = linee e testi secondari (charcoal 40%), c4 = testo (mineral white)
++export const C = { c0: 0x1c2b39, c1: 0x547a97, c2: 0x2b5d82, c3: 0xa5b5c2, c4: 0xf7f0ed };
++export const HEX = { c0: "#1C2B39", c1: "#547A97", c2: "#2B5D82", c3: "#A5B5C2", c4: "#F7F0ED" };
+ export const Y_ACCENT = 0xe8604b;
+ // grottesco pesante come nei titoli della presentazione
+ export const FONT = '"Archivo", "Helvetica Neue", Arial, sans-serif';
+@@ -66,7 +66,7 @@ export function button(scene, x, y, w, h, label, onPress, { primary = false, siz
+     g.clear();
+     const fillOn = selected || down;
+     const r = Math.min(h / 2, 16);
+-    g.fillStyle(fillOn ? C.c4 : over ? C.c2 : C.c0, fillOn ? 1 : 0.95);
++    g.fillStyle(fillOn ? C.c4 : over ? C.c2 : C.c0, fillOn ? 1 : 0.82);
+     g.fillRoundedRect(0, 0, w, h, r);
+     if (!fillOn) {
+       g.lineStyle(2, C.c3, 0.7);
+diff --git a/src/ui/hud25.js b/src/ui/hud25.js
+index a5dbdaa..49558fb 100644
+--- a/src/ui/hud25.js
++++ b/src/ui/hud25.js
+@@ -20,18 +20,16 @@ function t(scene, x, y, s, { size = 15, color = HEX.paper, bold = true, origin =
+   return o;
+ }
+ 
+-// etichetta: fondo verde bosco, filo lime, ombra salvia piena (piatta come nella presentazione)
++// etichetta: vetro scuro semitrasparente nella nebbia, filo chiaro sottile, niente ombra piena
+ export function chipBox(g, x, y, w, h) {
+-  g.fillStyle(SAGE, 1);
+-  g.fillRect(x + 4, y + 4, w, h);
+-  g.fillStyle(INK25, 1);
++  g.fillStyle(INK25, 0.72);
+   g.fillRect(x, y, w, h);
+-  g.lineStyle(2, COBALT, 1);
+-  g.strokeRect(x + 1, y + 1, w - 2, h - 2);
++  g.lineStyle(1, COBALT, 0.6);
++  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+ }
+ 
+-// riquadro carta (per schede e pannelli): carta, bordo china, ombra piena
+-export function paperBox(g, x, y, w, h, { fill = PAPER, ink = INK25, shadow = 3, bw = 2, alpha = 1, shadowColor } = {}) {
++// riquadro (per schede e pannelli): fondo, bordo sottile; l'ombra piena da stampa è spenta
++export function paperBox(g, x, y, w, h, { fill = PAPER, ink = INK25, shadow = 0, bw = 2, alpha = 1, shadowColor } = {}) {
+   if (shadow) {
+     g.fillStyle(shadowColor ?? ink, 1);
+     g.fillRect(x + shadow, y + shadow, w, h);
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index c4c4853..b29e67c 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -38,7 +38,7 @@ const CITIES = {
+       { id: 'portaNuova', name: 'Porta Nuova', x: 130, z: -2, clear: 11, clearBack: 14 },
+     ],
+     crossings: ['Via Canonica · Incrocio', 'Via Dante · Attraversamento', 'Via Torino · Incrocio', 'Via Brera · Attraversamento'],
+-    fog: [16, 92], smog: 0.8, tram: true,
++    fog: [14, 140], smog: 0.8, tram: true,
+   },
+   reykjavik: {
+     places: [
+@@ -48,7 +48,7 @@ const CITIES = {
+       { id: 'perlan', name: 'Perlan', x: 130, z: -16, clear: 11, clearBack: 14 },
+     ],
+     crossings: ['Laugavegur · Incrocio', 'Skólavörðustígur · Attraversamento', 'Bankastræti · Incrocio', 'Hverfisgata · Attraversamento'],
+-    fog: [26, 150], smog: 0.5, tram: false,
++    fog: [24, 190], smog: 0.5, tram: false,
+   },
+   delhi: {
+     places: [
+@@ -59,7 +59,7 @@ const CITIES = {
+     ],
+     crossings: ['Rajpath · Incrocio', 'Janpath · Attraversamento', 'Chandni Chowk · Incrocio', 'Connaught Place · Attraversamento'],
+     // smog: la nebbia si chiude prima ed è più spessa
+-    fog: [9, 58], smog: 1, tram: false,
++    fog: [8, 95], smog: 1, tram: false,
+   },
+ };
+ 
+@@ -74,9 +74,9 @@ const STYLE = {
+   sky: '#a5b5c2',
+   fog: { color: '#a5b5c2', near: 16, far: 92 },
+   // tratto a mano: tremolio (metri), quanto spesso si interrompe (0 = mai, 1 = spesso), variazione di spessore
+-  lines: { wobble: 0.03, gaps: 0.3, pressure: 0.55 },
++  lines: { wobble: 0.006, gaps: 0, pressure: 0.15 },
+   // effetto stampa a tre inchiostri come le foto della presentazione: famiglia verde e famiglia corallo
+-  print: { noise: 0.17, blotch: 0.1, orange: ['#10342b', '#2f6b58', '#e3e89c'], blue: ['#10342b', '#e8604b', '#f7c6b6'] },
++  print: { noise: 0, blotch: 0, orange: ['#10342b', '#2f6b58', '#e3e89c'], blue: ['#10342b', '#e8604b', '#f7c6b6'] },
+   ink: '#10342b',
+   cobalt: '#2f6b58', cobaltLight: '#5d9478', cobaltMid: '#245646', cobaltDark: '#18443a', navy: '#123a31',
+   yellow: '#e3e89c', cream: '#eef0cf', signalRed: '#e8604b', signalGreen: '#e3e89c', road: '#10342b',
+@@ -691,6 +691,58 @@ while (rowX < LEVEL.end + 28) {
+   if (!isCrossing(cx, 2.9 + w / 2) && !isMonument(cx, w / 2) && !isSpecial(cx, w / 2)) { const d = R(3.8, 4.6); ROW.front(cx, -3.9 - d / 2, w, d); rowX += w + R(0.06, 0.9); }
+   else rowX += 1;
+ }
++// massa di città in sagoma (stile Limbo): un blocco basso in un solo colore scuro, la nebbia lo
++// schiarisce con la distanza. Serve solo da tessuto urbano tra un monumento e l'altro.
++function silBlock(cx, z, w, h, d) { pmesh(scene, new THREE.BoxGeometry(w, h, d), '#10342b', cx, h / 2, z, 0); }
++// skyline lontano: sagome di edifici REALI di ogni città, disegnate di profilo e messe in fila
++// dietro la via, nello smog. Misure in metri, già ridotte (circa 1/3 del vero).
++const SKY = {
++  milano: [
++    // Torre Velasca: fusto e "fungo" più largo in cima, con i puntoni
++    ['Torre Velasca', 12, 38, (g, W, H) => { const s = 7, t = 12.5; D.poly(g, [[W / 2 - s / 2, H], [W / 2 - s / 2, H - 25], [W / 2 - t / 2, H - 27], [W / 2 - t / 2, H - 37], [W / 2 + t / 2, H - 37], [W / 2 + t / 2, H - 27], [W / 2 + s / 2, H - 25], [W / 2 + s / 2, H]], INK, 0); D.fill(g, INK, W / 2 - 1, H - 38, 2, 1.2); }],
++    // Pirellone: lastra sottile a lente
++    ['Pirellone', 22, 43, (g, W, H) => { D.poly(g, [[W / 2 - 10, H], [W / 2 - 10.5, H - 42], [W / 2 - 8, H - 43], [W / 2 + 8, H - 43], [W / 2 + 10.5, H - 42], [W / 2 + 10, H]], INK, 0); }],
++    // Torre Unicredit: vetro curvo che sale a spirale fino alla guglia
++    ['Torre Unicredit', 16, 78, (g, W, H) => { D.poly(g, [[W / 2 - 7, H], [W / 2 - 7, H - 30], [W / 2 - 4, H - 46], [W / 2 - 0.8, H - 52], [W / 2 - 0.3, H - 78], [W / 2 + 0.3, H - 78], [W / 2 + 0.8, H - 52], [W / 2 + 6, H - 40], [W / 2 + 7, H]], INK, 0); }],
++    // Bosco Verticale: due torri col bordo frastagliato dagli alberi sui balconi
++    ['Bosco Verticale', 26, 38, (g, W, H) => { const tower = (x0, w, h) => { const pts = [[x0, H]]; for (let y = 0; y < h; y += 1.4) { pts.push([x0 - 0.8 - (y % 2.8 ? 0.6 : 0), H - y], [x0 - 0.2, H - y - 0.7]); } pts.push([x0, H - h], [x0 + w, H - h]); for (let y = h; y > 0; y -= 1.4) pts.push([x0 + w + 0.2, H - y + 0.7], [x0 + w + 0.8 + (y % 2.8 ? 0.6 : 0), H - y]); pts.push([x0 + w, H]); D.poly(g, pts, INK, 0); }; tower(2, 9, 37); tower(15, 8, 26); }],
++    // Palazzo Lombardia: torre a vele con le ali basse attorno
++    ['Palazzo Lombardia', 34, 54, (g, W, H) => { D.poly(g, [[0, H], [0, H - 10], [10, H - 12], [12, H - 50], [17, H - 54], [22, H - 50], [24, H - 12], [W, H - 10], [W, H]], INK, 0); }],
++  ],
++  delhi: [
++    // Jama Masjid: tre cupole a cipolla e due minareti
++    ['Jama Masjid', 40, 30, (g, W, H) => { D.fill(g, INK, 4, H - 10, W - 8, 10); const dome = (cx, r, y) => D.shape(g, INK, 0, () => { g.moveTo(cx - r, y); g.quadraticCurveTo(cx - r * 1.1, y - r * 1.4, cx, y - r * 2); g.quadraticCurveTo(cx + r * 1.1, y - r * 1.4, cx + r, y); g.closePath(); }); dome(W / 2, 5, H - 10); dome(W / 2 - 10, 3.5, H - 10); dome(W / 2 + 10, 3.5, H - 10); D.fill(g, INK, W / 2 - 0.2, H - 23, 0.4, 3); for (const x of [2, W - 4]) { D.fill(g, INK, x, H - 27, 2, 27); D.poly(g, [[x - 0.6, H - 27], [x + 1, H - 30], [x + 2.6, H - 27]], INK, 0); } }],
++    // Tomba di Humayun: basamento ad archi, grande cupola, chhatri ai lati
++    ['Tomba di Humayun', 40, 26, (g, W, H) => { D.fill(g, INK, 0, H - 6, W, 6); D.fill(g, INK, 8, H - 14, W - 16, 8); D.shape(g, INK, 0, () => { g.moveTo(W / 2 - 7, H - 14); g.quadraticCurveTo(W / 2 - 8, H - 24, W / 2, H - 25); g.quadraticCurveTo(W / 2 + 8, H - 24, W / 2 + 7, H - 14); g.closePath(); }); D.fill(g, INK, W / 2 - 0.2, H - 26.5, 0.4, 1.8); for (const x of [10, W - 13]) { D.fill(g, INK, x, H - 16, 3, 2); D.shape(g, INK, 0, () => g.arc(x + 1.5, H - 16, 1.6, Math.PI, 0)); } }],
++    // Pitampura TV Tower: fusto altissimo con la piattaforma in cima
++    ['Pitampura TV Tower', 12, 80, (g, W, H) => { D.poly(g, [[W / 2 - 3, H], [W / 2 - 1.2, H - 58], [W / 2 + 1.2, H - 58], [W / 2 + 3, H]], INK, 0); D.poly(g, [[W / 2 - 5.5, H - 58], [W / 2 - 4.5, H - 64], [W / 2 + 4.5, H - 64], [W / 2 + 5.5, H - 58]], INK, 0); D.fill(g, INK, W / 2 - 0.3, H - 80, 0.6, 16); }],
++    // Rashtrapati Bhavan: palazzo lungo e basso con la cupola al centro
++    ['Rashtrapati Bhavan', 60, 22, (g, W, H) => { D.fill(g, INK, 0, H - 8, W, 8); D.fill(g, INK, W / 2 - 12, H - 11, 24, 3); D.fill(g, INK, W / 2 - 6, H - 14, 12, 3); D.shape(g, INK, 0, () => g.ellipse(W / 2, H - 14, 6, 7, 0, Math.PI, 0)); D.fill(g, INK, W / 2 - 0.3, H - 22, 0.6, 2); }],
++    // Civic Centre: la torre più alta della città
++    ['Civic Centre', 18, 36, (g, W, H) => { D.poly(g, [[2, H], [2, H - 30], [W / 2, H - 34], [W - 2, H - 30], [W - 2, H]], INK, 0); D.fill(g, INK, W / 2 - 0.3, H - 36, 0.6, 3); }],
++  ],
++  reykjavik: [
++    // Höfðatorg: la torre più alta, lastra sottile
++    ['Höfðatorg', 10, 26, (g, W, H) => { D.poly(g, [[1, H], [1, H - 25], [W - 1, H - 26], [W - 1, H]], INK, 0); }],
++    // Landakotskirkja: chiesa con la torre a tetto piatto
++    ['Landakotskirkja', 22, 18, (g, W, H) => { D.poly(g, [[0, H], [0, H - 7], [6, H - 11], [12, H - 7], [12, H]], INK, 0); D.fill(g, INK, 12, H - 17, 6, 17); D.fill(g, INK, 11.5, H - 18, 7, 1); }],
++    // Smáratorg: torre per uffici a Kópavogur
++    ['Smáratorg', 12, 28, (g, W, H) => { D.poly(g, [[1, H], [1, H - 26], [W / 2, H - 28], [W - 1, H - 26], [W - 1, H]], INK, 0); }],
++    // Ráðhús (municipio): due corpi bassi sul lago
++    ['Ráðhús', 34, 9, (g, W, H) => { D.fill(g, INK, 0, H - 7, 15, 7); D.fill(g, INK, 18, H - 8, 16, 8); D.poly(g, [[18, H - 8], [26, H - 9], [34, H - 8]], INK, 0); }],
++  ],
++}[CITY_ID] ?? [];
++(function farSkyline() {
++  // due passate a profondità diverse: le stesse sagome, più lontane e più sbiadite la seconda volta
++  const span = LEVEL.end + 160;
++  for (const [z, off] of [[-88, -50], [-125, -30]]) {
++    const step = span / Math.max(1, SKY.length);
++    SKY.forEach(([, w, h, paint], i) => {
++      const x = off + i * step + R(-step * 0.15, step * 0.15), sc = z < -100 ? 1.25 : 1;
++      cutout(scene, w * sc, h * sc, (g, W, H) => { g.save(); g.scale(sc, sc); paint(g, W / sc, H / sc); g.restore(); }, x, (h * sc) / 2, z, 6);
++    });
++  }
++})();
+ // seconda fila: si vede negli incroci e sopra i tetti
+ let backX = -22;
+ while (backX < LEVEL.end + 34) {
+@@ -699,12 +751,7 @@ while (backX < LEVEL.end + 34) {
+   else backX += 1.5;
+ }
+ // sfondo: torri lontane (Milano, Delhi nello smog) o le montagne dell'Esja e il mare (Reykjavík)
+-function farTower(x, z, w, h, d) {
+-  const c = pick([STYLE.cobaltMid, STYLE.cobalt, STYLE.cobaltDark]);
+-  const grid = (g, W, H) => { D.fill(g, c, 0, 0, W, H); for (let y = 0.8; y < H - 0.3; y += 1.1) D.fill(g, rand() < 0.1 ? Y : STYLE.navy, 0.3, y, W - 0.6, 0.4); for (let xx = 0.3; xx < W; xx += 1.2) D.fill(g, c, xx, 0, 0.18, H); };
+-  pbox(scene, w, h, d, x, h / 2, z, { front: grid, side: grid, ppu: 8, ppuSide: 8 });
+-  if (rand() < 0.3) pmesh(scene, new THREE.BoxGeometry(0.2, R(3, 7), 0.2), INK, x, h + 2, z, 0);
+-}
++function farTower(x, z, w, h, d) { silBlock(x, z, w, h, d); }
+ if (CITY_ID === 'reykjavik') {
+   for (const [z, hgt, col, seed] of [[-150, 34, STYLE.cobaltLight, 1], [-120, 22, STYLE.cobalt, 2]]) cutout(scene, 520, hgt + 2, (g, W, H) => {
+     const r2 = mulberry32(seed * 977), pts = [[0, H]];
+@@ -720,7 +767,8 @@ if (CITY_ID === 'reykjavik') {
+   const sea = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), tiled(10, 10, (g, w, h) => { D.fill(g, STYLE.cobaltMid, 0, 0, w, h); for (let i = 0; i < 9; i++) { const x = R(0, 8), y = R(0.5, 9.5); D.line(g, x, y, x + R(0.8, 2), y, LW * 1.2, STYLE.yellow); } }, 24, 9, 6));
+   sea.rotation.x = -Math.PI / 2; sea.position.set(15, 0.015, -42); scene.add(sea);
+ } else {
+-  for (let x = -70; x < LEVEL.end + 90; x += R(5, 10)) if (CITY_ID !== 'milano' || x < -5 || x > 32) farTower(x, R(-50, -80), R(5, 10), CITY_ID === 'delhi' ? R(10, 26) : R(14, 34), R(5, 9));
++  // tessuto di città basso in sagoma tra la via e lo skyline dei monumenti
++  for (let x = -70; x < LEVEL.end + 90; x += R(5, 10)) if (CITY_ID !== 'milano' || x < -5 || x > 32) farTower(x, R(-34, -55), R(5, 10), CITY_ID === 'delhi' ? R(6, 14) : R(8, 18), R(5, 9));
+ }
+ // CityLife sullo sfondo di Milano: il Dritto (Isozaki), lo Storto (Hadid, ruota salendo), il Curvo (Libeskind)
+ if (CITY_ID === 'milano') (function cityLife() {
+-- 
+2.43.0
+

@@ -20,18 +20,16 @@ function t(scene, x, y, s, { size = 15, color = HEX.paper, bold = true, origin =
   return o;
 }
 
-// etichetta: fondo verde bosco, filo lime, ombra salvia piena (piatta come nella presentazione)
+// etichetta: vetro scuro semitrasparente nella nebbia, filo chiaro sottile, niente ombra piena
 export function chipBox(g, x, y, w, h) {
-  g.fillStyle(SAGE, 1);
-  g.fillRect(x + 4, y + 4, w, h);
-  g.fillStyle(INK25, 1);
+  g.fillStyle(INK25, 0.72);
   g.fillRect(x, y, w, h);
-  g.lineStyle(2, COBALT, 1);
-  g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  g.lineStyle(1, COBALT, 0.6);
+  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-// riquadro carta (per schede e pannelli): carta, bordo china, ombra piena
-export function paperBox(g, x, y, w, h, { fill = PAPER, ink = INK25, shadow = 3, bw = 2, alpha = 1, shadowColor } = {}) {
+// riquadro (per schede e pannelli): fondo, bordo sottile; l'ombra piena da stampa è spenta
+export function paperBox(g, x, y, w, h, { fill = PAPER, ink = INK25, shadow = 0, bw = 2, alpha = 1, shadowColor } = {}) {
   if (shadow) {
     g.fillStyle(shadowColor ?? ink, 1);
     g.fillRect(x + shadow, y + shadow, w, h);

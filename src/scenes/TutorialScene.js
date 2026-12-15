@@ -1,5 +1,5 @@
 import Phaser from "../phaser.js";
-import { fadeIn, FONT, goTo, VIEW, controls } from "../ui/hud.js";
+import { fadeIn, FONT, goTo, VIEW, controls, softPanel } from "../ui/hud.js";
 import { setAmbient, Sfx } from "../systems/Sfx.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
@@ -11,8 +11,9 @@ import { getStreet3D, mount3D } from "../world/street3d.js";
 // di comandare: la pianta / il BIONOMAD veri, la tastiera, lo schermo (che si può toccare).
 // Ogni passo finisce solo quando il comando viene dato davvero.
 
-const C = { teal: 0x003f3a, night: 0x16080f, cream: 0xeeebdf, lime: 0xe9ea9f, coral: 0xff6b5a, slate: 0x7b969a };
-const HEX = { teal: "#003F3A", night: "#16080F", cream: "#EEEBDF", lime: "#E9EA9F", coral: "#FF6B5A" };
+// palette biodom in stile Limbo: vetro scuro, testo minerale, nessun colore acceso
+const C = { teal: 0x1c2b39, night: 0x111b24, cream: 0xf7f0ed, lime: 0xf7f0ed, coral: 0xf7f0ed, slate: 0x547a97, mineral: 0xf7f0ed };
+const HEX = { teal: "#1C2B39", night: "#111B24", cream: "#F7F0ED", lime: "#F7F0ED", coral: "#A5B5C2" };
 const MONO = '"Roboto Mono", ui-monospace, monospace';
 
 const START_X = 20; // metri della via: si parte poco prima della fermata del bus
@@ -135,13 +136,9 @@ export class TutorialScene extends Phaser.Scene {
   skipBtn() {
     const x = VIEW.w - 214, y = VIEW.h - 74;
     const g = this.add.graphics().setDepth(1700);
-    g.fillStyle(C.coral, 1);
-    g.fillRect(x + 5, y + 5, 180, 48);
-    g.fillStyle(C.lime, 1);
-    g.fillRect(x, y, 180, 48);
-    g.lineStyle(2.5, C.night, 1);
-    g.strokeRect(x, y, 180, 48);
-    this.add.text(x + 90, y + 24, "SALTA ▶▶", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: HEX.night, resolution: 2 }).setOrigin(0.5).setDepth(1701);
+    // vetro scuro con filo chiaro, come gli altri pannelli (niente ombra piena da stampa)
+    softPanel(g, x, y, 180, 48, { alpha: 0.82, r: 24, glow: false });
+    this.add.text(x + 90, y + 24, "SALTA ▶▶", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0.5).setDepth(1701);
     this.add.zone(x, y, 180, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(1702).on("pointerup", () => this.onStart());
   }
 
@@ -159,24 +156,25 @@ export class TutorialScene extends Phaser.Scene {
     this.ui.removeAll(true);
     const W = 860, X = (VIEW.w - W) / 2, Y = 26, H = 236;
     const g = this.add.graphics();
-    g.fillStyle(C.coral, 1);
-    g.fillRect(X + 8, Y + 8, W, H);
-    g.fillStyle(C.teal, 1);
-    g.fillRect(X, Y, W, H);
-    g.lineStyle(3, C.lime, 1);
-    g.strokeRect(X + 1.5, Y + 1.5, W - 3, H - 3);
+    // stile Limbo: vetro scuro nella nebbia con alone di luce, nessuna ombra piena
+    softPanel(g, X, Y, W, H, { fill: C.teal, alpha: 0.88, r: 20 });
     this.ui.add(g);
-    this.ui.add(this.add.text(X + 28, Y + 24, `TUTORIAL · ${i + 1}/${STEPS.length}`, { fontFamily: MONO, fontSize: "13px", fontStyle: "bold", color: HEX.coral, resolution: 2 }).setOrigin(0, 0.5));
-    // pallini di avanzamento
+    this.ui.add(this.add.text(X + 28, Y + 24, `TUTORIAL · ${i + 1}/${STEPS.length}`, { fontFamily: MONO, fontSize: "13px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
+    // pallini di avanzamento: fatti pieni, quello attuale con un alone, gli altri appena accennati
     for (let k = 0; k < STEPS.length; k++) {
       const d = this.add.graphics();
-      d.fillStyle(k < i ? C.lime : k === i ? C.coral : C.slate, 1);
-      d.fillRect(X + W - 28 - (STEPS.length - k) * 18, Y + 18, 12, 12);
+      const dx = X + W - 34 - (STEPS.length - 1 - k) * 18, dy = Y + 24;
+      if (k === i) {
+        d.fillStyle(C.mineral, 0.15);
+        d.fillCircle(dx, dy, 9);
+      }
+      d.fillStyle(C.mineral, k <= i ? 1 : 0.25);
+      d.fillCircle(dx, dy, k === i ? 5 : 4);
       this.ui.add(d);
     }
     this.titleT = this.add.text(X + 28, Y + 62, s.title, { fontFamily: FONT, fontSize: "38px", fontStyle: "bold", color: HEX.lime, resolution: 2 }).setOrigin(0, 0.5);
     this.ui.add(this.titleT);
-    this.ui.add(this.add.text(X + 28, Y + 96, s.text, { fontFamily: FONT, fontSize: "18px", color: HEX.cream, wordWrap: { width: W - 56 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0));
+    this.ui.add(this.add.text(X + 28, Y + 96, s.text, { fontFamily: FONT, fontSize: "18px", color: "#F7F0ED", wordWrap: { width: W - 56 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0).setAlpha(0.8));
     // i tre modi di dare il comando, affiancati
     const cw = (W - 56 - 2 * 16) / 3;
     [s.real, s.keys, s.screen].forEach(([label, how, icon], k) => this.chip(X + 28 + k * (cw + 16), Y + 156, cw, 60, label, how, icon, k === 2));
@@ -185,10 +183,11 @@ export class TutorialScene extends Phaser.Scene {
   // un riquadro: etichetta, icona, gesto. Il riquadro SCHERMO è anche un tasto vero.
   chip(x, y, w, h, label, how, icon, touch) {
     const g = this.add.graphics();
-    g.fillStyle(C.night, 1);
-    g.fillRect(x, y, w, h);
-    g.lineStyle(1.5, C.lime, 0.8);
-    g.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+    // riquadro morbido: vetro più scuro, filo chiaro appena visibile
+    g.fillStyle(C.night, 0.55);
+    g.fillRoundedRect(x, y, w, h, 12);
+    g.lineStyle(1, C.mineral, 0.15);
+    g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 12);
     const ix = x + 32, iy = y + h / 2;
     g.fillStyle(C.lime, 1);
     g.lineStyle(2, C.lime, 1);
@@ -201,10 +200,12 @@ export class TutorialScene extends Phaser.Scene {
       g.fillStyle(C.night, 1);
       g.fillRoundedRect(ix - 12, iy - 11, 24, 18, 3);
     } else if (icon === "button") {
-      g.fillStyle(C.coral, 1);
-      g.fillCircle(ix, iy, 14);
-      g.lineStyle(2, C.lime, 1);
-      g.strokeCircle(ix, iy, 18);
+      g.fillStyle(C.mineral, 0.12);
+      g.fillCircle(ix, iy, 20);
+      g.fillStyle(C.mineral, 0.9);
+      g.fillCircle(ix, iy, 11);
+      g.lineStyle(1.5, C.mineral, 0.6);
+      g.strokeCircle(ix, iy, 16);
     } else if (icon === "knob") {
       g.strokeCircle(ix, iy, 15);
       g.fillCircle(ix, iy, 9);
@@ -215,7 +216,7 @@ export class TutorialScene extends Phaser.Scene {
       g.fillTriangle(ix - 5, iy - 7, ix - 5, iy + 7, ix + 7, iy);
     }
     this.ui.add(g);
-    this.ui.add(this.add.text(x + 62, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: HEX.lime, resolution: 2 }).setOrigin(0, 0.5));
+    this.ui.add(this.add.text(x + 62, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
     this.ui.add(this.add.text(x + 62, y + 40, how, { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: HEX.cream, resolution: 2 }).setOrigin(0, 0.5));
     if (!touch) return;
     const id = STEPS[this.i].id;
@@ -267,14 +268,21 @@ export class TutorialScene extends Phaser.Scene {
     const g = this.gauge;
     g.clear();
     const W = 420, X = (VIEW.w - W) / 2, Y = 300;
-    g.fillStyle(C.night, 0.92);
-    g.fillRect(X - 14, Y - 14, W + 28, 58);
-    g.fillStyle(C.slate, 1);
-    g.fillRect(X, Y, W, 14);
-    g.fillStyle(C.lime, 1);
-    g.fillRect(X + lo * W, Y - 4, (hi - lo) * W, 22);
-    g.fillStyle(C.coral, 1);
-    g.fillRect(X + Phaser.Math.Clamp(v, 0, 1) * W - 4, Y - 8, 8, 30);
+    // barra sottile e arrotondata: la fascia buona è una luce soffusa, il cursore un punto luminoso
+    softPanel(g, X - 18, Y - 16, W + 36, 64, { fill: C.night, alpha: 0.7, r: 16, glow: false, rim: false });
+    g.fillStyle(C.slate, 0.6);
+    g.fillRoundedRect(X, Y + 3, W, 8, 4);
+    for (let k = 3; k >= 1; k--) {
+      g.fillStyle(C.mineral, 0.08);
+      g.fillRoundedRect(X + lo * W - k * 3, Y + 3 - k * 3, (hi - lo) * W + k * 6, 8 + k * 6, 4 + k * 3);
+    }
+    g.fillStyle(C.mineral, 0.55);
+    g.fillRoundedRect(X + lo * W, Y + 3, (hi - lo) * W, 8, 4);
+    const cx = X + Phaser.Math.Clamp(v, 0, 1) * W;
+    g.fillStyle(C.mineral, 0.18);
+    g.fillCircle(cx, Y + 7, 13);
+    g.fillStyle(C.mineral, 1);
+    g.fillCircle(cx, Y + 7, 7);
     this.gaugeText.setPosition(640, Y + 32).setText(label).setVisible(true);
   }
 
