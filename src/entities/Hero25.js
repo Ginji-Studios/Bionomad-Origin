@@ -117,8 +117,10 @@ export class Hero25 {
     if (this.dying || this.posing) return;
     this.dtS = this.dtS ? this.dtS + (Math.min(delta, 50) - this.dtS) * 0.25 : Math.min(delta, 50);
     const dt = this.dtS / 1000;
-    const target = this.frozen ? 0 : dir * this.speed;
-    this.vx += (target - this.vx) * Math.min(1, dt * 6); // accelera e frena morbido
+    // passo da camminata, non corsa: in strada al massimo ~3,5 m/s (140 px/s), partenza e frenata dolci
+    const target = this.frozen ? 0 : dir * Math.min(this.speed, 140);
+    // da fermo (scene automatiche, porte) frena subito: niente scivolate oltre il punto d'arrivo
+    this.vx += (target - this.vx) * Math.min(1, dt * (this.frozen ? 14 : 3.5));
     if (Math.abs(this.vx) < 4 && !dir) this.vx = 0;
     this.x = Phaser.Math.Clamp(this.x + this.vx * dt, this.minX, this.maxX);
     if (this.x <= this.minX || this.x >= this.maxX) this.vx = 0;

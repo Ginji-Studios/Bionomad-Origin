@@ -1,4 +1,5 @@
 import Phaser from "../phaser.js";
+import { tr } from "../config/i18n.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
 import { getRun } from "../systems/RunManager.js";
@@ -106,6 +107,8 @@ export class OutroScene extends Phaser.Scene {
   }
 
   caption(text) {
+    // tradotta prima di scriverla lettera per lettera
+    text = tr(text);
     this.capEv?.remove();
     let i = 0;
     this.cap.setText("");

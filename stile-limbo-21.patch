@@ -1,0 +1,198 @@
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index eb346aa..4102dae 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -119,11 +119,6 @@ export class MenuScene extends Phaser.Scene {
+     }
+     // niente fasci di luce animati (richiesta di Sere)
+     this.rays = null;
+-    // il protagonista in controluce sulla collina (stile Limbo): sagoma nera, occhio acceso, teca dello zaino illuminata
+-    if (!this.textures.exists("menu_kid")) { const c = menuKid(); c._noFilm = true; this.textures.addCanvas("menu_kid", c); }
+-    if (!this.textures.exists("menu_kid_glow")) { const c = kidGlow(); c._noFilm = true; this.textures.addCanvas("menu_kid_glow", c); }
+-    this.kidGlow = this.add.image(812, 528, "menu_kid_glow").setDepth(7).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55);
+-    this.kid = this.add.image(840, 596, "menu_kid").setOrigin(0.5, 1).setDepth(8).setScale(0.5);
+     // pulviscolo sospeso nella luce
+     this.motes = [...Array(36)].map(() => this.add.circle(560 + Math.random() * 720, 120 + Math.random() * 480, 1 + Math.random() * 1.6, 0xf7f0ed, 0.15 + Math.random() * 0.35).setDepth(6));
+     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
+@@ -215,9 +210,6 @@ export class MenuScene extends Phaser.Scene {
+       this.rays.setAlpha(0.42 + 0.18 * Math.sin(time / 2600));
+       this.rays.x = 14 * Math.sin(time / 5200);
+     }
+-    // la teca respira piano e l'occhio ogni tanto si chiude
+-    if (this.kidGlow) this.kidGlow.setAlpha(0.45 + 0.15 * Math.sin(time / 900));
+-    if (this.kid) this.kid.scaleY = 0.5 * (1 + 0.006 * Math.sin(time / 650));
+     for (const m of this.motes ?? []) {
+       m.x += dt * 6;
+       m.y += Math.sin((time / 1000) * 0.6 + m.x * 0.01) * dt * 3;
+@@ -399,55 +391,3 @@ function homeTitle() {
+   return c;
+ }
+ 
+-// protagonista del menu: disegnato a 2× (240×300), piedi in basso al centro, rivolto verso la città
+-function menuKid() {
+-  const c = document.createElement("canvas");
+-  c.width = 240; c.height = 300;
+-  const x = c.getContext("2d");
+-  const INK = "#0d151c";
+-  x.fillStyle = INK; x.strokeStyle = INK; x.lineCap = "round"; x.lineJoin = "round";
+-  // gambe sottili e scarpe
+-  x.lineWidth = 13;
+-  x.beginPath(); x.moveTo(112, 200); x.lineTo(108, 286); x.moveTo(130, 200); x.lineTo(136, 286); x.stroke();
+-  x.beginPath(); x.ellipse(114, 290, 17, 8, 0, 0, Math.PI * 2); x.ellipse(144, 290, 17, 8, 0, 0, Math.PI * 2); x.fill();
+-  // zaino: base scura sulla schiena
+-  x.beginPath(); x.roundRect(52, 150, 50, 46, 8); x.fill();
+-  // teca accesa sopra la base, con le piante in controluce
+-  x.save();
+-  x.beginPath(); x.moveTo(50, 152); x.lineTo(50, 112); x.arc(77, 112, 27, Math.PI, 0); x.lineTo(104, 152); x.closePath();
+-  const gl = x.createLinearGradient(0, 85, 0, 152); gl.addColorStop(0, "#f7f0ed"); gl.addColorStop(1, "#a5b5c2");
+-  x.fillStyle = gl; x.fill(); x.clip();
+-  x.fillStyle = INK;
+-  const leaf = (bx, by, len, a, w) => { x.save(); x.translate(bx, by); x.rotate(a); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(w, -len * 0.5, 0, -len); x.quadraticCurveTo(-w, -len * 0.5, 0, 0); x.fill(); x.restore(); };
+-  for (let i = 0; i < 7; i++) { leaf(66, 150 - i * 6, 14 - i, -1.1, 3); leaf(66, 150 - i * 6, 14 - i, 1.1, 3); }
+-  x.fillRect(65, 106, 2, 46);
+-  leaf(84, 152, 34, 0.25, 9); leaf(92, 152, 22, 0.7, 7); leaf(58, 152, 18, -0.6, 6);
+-  x.beginPath(); x.ellipse(77, 154, 30, 7, 0, 0, Math.PI * 2); x.fill();
+-  x.restore();
+-  x.fillStyle = INK;
+-  // corpo: cappotto corto, braccio lungo il fianco
+-  x.beginPath(); x.moveTo(98, 128); x.quadraticCurveTo(122, 118, 146, 128); x.lineTo(152, 206); x.quadraticCurveTo(124, 214, 96, 206); x.closePath(); x.fill();
+-  x.lineWidth = 11; x.beginPath(); x.moveTo(140, 134); x.quadraticCurveTo(150, 170, 146, 196); x.stroke();
+-  // cinghia e tubo della maschera
+-  x.lineWidth = 5; x.beginPath(); x.moveTo(104, 132); x.quadraticCurveTo(118, 124, 128, 136); x.stroke();
+-  // testa grande, capelli a ciuffi
+-  x.beginPath(); x.ellipse(126, 78, 44, 50, 0, 0, Math.PI * 2); x.fill();
+-  for (const [ax, ay, bx, by] of [[98, 40, 84, 22], [118, 30, 112, 8], [138, 30, 146, 10], [156, 44, 170, 32], [90, 60, 72, 56]]) {
+-    x.beginPath(); x.moveTo(ax - 8, ay + 6); x.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 - 6, bx, by); x.lineTo(ax + 8, ay + 4); x.closePath(); x.fill();
+-  }
+-  // maschera sul viso (stessa sagoma, appena sporgente)
+-  x.beginPath(); x.moveTo(150, 88); x.quadraticCurveTo(176, 86, 178, 104); x.quadraticCurveTo(172, 120, 152, 116); x.closePath(); x.fill();
+-  // occhio acceso
+-  const eg = x.createRadialGradient(152, 72, 0, 152, 72, 12); eg.addColorStop(0, "rgba(247,240,237,1)"); eg.addColorStop(0.45, "rgba(247,240,237,0.9)"); eg.addColorStop(1, "rgba(247,240,237,0)");
+-  x.fillStyle = eg; x.beginPath(); x.arc(152, 72, 12, 0, Math.PI * 2); x.fill();
+-  return c;
+-}
+-// alone della teca: luce morbida attorno allo zaino (additiva, pulsa piano)
+-function kidGlow() {
+-  const c = document.createElement("canvas");
+-  c.width = c.height = 160;
+-  const x = c.getContext("2d"), g = x.createRadialGradient(80, 80, 0, 80, 80, 80);
+-  g.addColorStop(0, "rgba(247,240,237,0.55)"); g.addColorStop(0.4, "rgba(247,240,237,0.15)"); g.addColorStop(1, "rgba(247,240,237,0)");
+-  x.fillStyle = g; x.fillRect(0, 0, 160, 160);
+-  return c;
+-}
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 9e3d8ca..8abbbfa 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1593,7 +1593,7 @@ function terrarium(g, x, y, w, h, o = {}) {
+ }
+ function drawSide(g, ph, walking, amp = 1) {
+   if (!walking) amp = 0;
+-  const P = STYLE.person, GROUND = 2.55, LT = 0.52, LS = 0.47, BOOT = 0.1, A = 0.46 * amp;
++  const P = STYLE.person, GROUND = 2.55, LT = 0.55, LS = 0.5, BOOT = 0.1, A = 0.46 * amp;
+   const legAt = psi => { const a = A * Math.sin(psi), k = 0.04 + (0.85 * Math.max(0, Math.cos(psi)) ** 2 - 0.04) * amp; return { a, s: a - k }; };
+   const nearL = legAt(ph), farL = legAt(ph + Math.PI), drop = l => LT * Math.cos(l.a) + LS * Math.cos(l.s);
+   const hx = 0.64, hy = GROUND - BOOT - Math.max(drop(nearL), drop(farL));
+@@ -1606,15 +1606,15 @@ function drawSide(g, ph, walking, amp = 1) {
+   };
+   const leg = (l, bootC, soleC) => {
+     const k = [hx + LT * Math.sin(l.a), hy + LT * Math.cos(l.a)], an = [k[0] + LS * Math.sin(l.s), k[1] + LS * Math.cos(l.s)];
+-    // gambe sottili da sagoma (stile Limbo): niente pieghe disegnate
+-    capsule(g, [hx, hy], k, 0.078, 0.064, INK); capsule(g, k, an, 0.064, 0.055, INK); boot(an, l.s, bootC, soleC);
++    capsule(g, [hx, hy], k, 0.1, 0.086, INK); capsule(g, k, an, 0.086, 0.07, INK); boot(an, l.s, bootC, soleC);
++    D.line(g, k[0] - 0.03, k[1] - 0.14, k[0] + 0.02, k[1] - 0.03, 0.02, STYLE.cobaltDark);
+   };
+   const arm = (psi, sleeve, cuff, skin) => {
+     const u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
+     const sh = [sx, sy + 0.06], el = [sh[0] + 0.38 * Math.sin(u), sh[1] + 0.38 * Math.cos(u)], wr = [el[0] + 0.32 * Math.sin(f), el[1] + 0.32 * Math.cos(f)];
+-    capsule(g, sh, el, 0.064, 0.056, sleeve); capsule(g, el, wr, 0.056, 0.048, sleeve);
+-    capsule(g, wr, [wr[0] + 0.025 * Math.sin(f), wr[1] + 0.025 * Math.cos(f)], 0.052, 0.052, cuff, HLW * 0.8);
+-    D.circle(g, wr[0] + 0.07 * Math.sin(f), wr[1] + 0.07 * Math.cos(f), 0.05, skin);
++    capsule(g, sh, el, 0.078, 0.07, sleeve); capsule(g, el, wr, 0.07, 0.062, sleeve);
++    capsule(g, wr, [wr[0] + 0.025 * Math.sin(f), wr[1] + 0.025 * Math.cos(f)], 0.066, 0.066, cuff, HLW * 0.8);
++    D.circle(g, wr[0] + 0.075 * Math.sin(f), wr[1] + 0.075 * Math.cos(f), 0.064, skin);
+   };
+   arm(ph, STYLE.cobaltDark, STYLE.cobaltMid, P.neck);          // braccio lontano, più scuro
+   leg(farL, STYLE.navy, STYLE.cobaltMid);                              // gamba lontana
+@@ -1630,18 +1630,19 @@ function drawSide(g, ph, walking, amp = 1) {
+   // cappotto lungo fino a metà coscia: l'orlo dietro si apre un poco col passo
+   { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
+   D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
++  D.line(g, hx - 0.06, hy - 0.12, hx + 0.08, hy - 0.13, 0.022);
+   D.shape(g, P.hoodie, HLW, () => g.ellipse(sx - 0.07, sy - 0.02, 0.12, 0.07, -0.3, 0, Math.PI * 2));
+-  // testa grande da bambino (stile Limbo): tutto il blocco testa è ingrandito attorno al mento
+-  const HS = 1.32, chin = [hdx, hdy + 0.2], T = (x, y) => [chin[0] + (x - chin[0]) * HS, chin[1] + (y - chin[1]) * HS];
+   // collo e testa
+   D.poly(g, [[hdx - 0.07, sy + 0.02], [hdx - 0.05, hdy + 0.1], [hdx + 0.06, hdy + 0.12], [hdx + 0.05, sy]], P.neck, HLW * 0.8);
+   // sciarpa avvolta al collo, la coda va indietro e si muove col passo
+   { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
+     D.shape(g, P.hoodie, 0, () => { g.moveTo(hdx - 0.1, sy - 0.06); g.quadraticCurveTo(hdx - 0.2, sy + 0.02 + sw, hdx - 0.26, sy + 0.12 + sw); g.lineTo(hdx - 0.21, sy + 0.17 + sw); g.quadraticCurveTo(hdx - 0.2, sy + 0.06, hdx - 0.06, sy); g.closePath(); }); }
+-  g.save(); g.translate(chin[0], chin[1]); g.scale(HS, HS); g.translate(-chin[0], -chin[1]);
+   D.shape(g, P.skin, HLW, () => g.ellipse(hdx, hdy, 0.17, 0.2, 0, 0, Math.PI * 2));
+   D.poly(g, [[hdx + 0.15, hdy - 0.03], [hdx + 0.23, hdy + 0.06], [hdx + 0.15, hdy + 0.08]], P.skin, HLW * 0.8);
+   D.shape(g, P.skin, HLW * 0.8, () => g.ellipse(hdx - 0.03, hdy + 0.02, 0.04, 0.055, 0, 0, Math.PI * 2));
++  D.line(g, hdx + 0.1, hdy - 0.02, hdx + 0.1, hdy + 0.03, 0.032);
++  D.line(g, hdx + 0.05, hdy - 0.085, hdx + 0.15, hdy - 0.075, 0.03);
++  D.line(g, hdx + 0.09, hdy + 0.125, hdx + 0.15, hdy + 0.118, 0.02);
+   // capelli: calotta morbida con qualche ciuffo sulla fronte e sulla nuca (niente cresta da fumetto)
+   D.shape(g, INK, 0, () => { g.moveTo(hdx + 0.16, hdy - 0.06); g.quadraticCurveTo(hdx + 0.2, hdy - 0.2, hdx + 0.06, hdy - 0.25); g.quadraticCurveTo(hdx - 0.12, hdy - 0.29, hdx - 0.2, hdy - 0.1); g.quadraticCurveTo(hdx - 0.23, hdy + 0.04, hdx - 0.15, hdy + 0.14); g.lineTo(hdx - 0.08, hdy + 0.06); g.quadraticCurveTo(hdx - 0.02, hdy - 0.08, hdx + 0.08, hdy - 0.1); g.lineTo(hdx + 0.12, hdy - 0.04); g.closePath(); });
+   for (const [ax, ay, bx2, by2] of [[0.14, -0.12, 0.21, -0.06], [0.08, -0.2, 0.17, -0.17], [-0.17, 0.05, -0.2, 0.12]]) D.shape(g, INK, 0, () => { g.moveTo(hdx + ax - 0.03, hdy + ay); g.quadraticCurveTo(hdx + (ax + bx2) / 2, hdy + (ay + by2) / 2 - 0.03, hdx + bx2, hdy + by2); g.lineTo(hdx + ax + 0.02, hdy + ay + 0.03); g.closePath(); });
+@@ -1654,14 +1655,10 @@ function drawSide(g, ph, walking, amp = 1) {
+   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
+   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+   // (non attraversa più la teca, niente filo chiaro che sfarfalla)
+-  // maschera: guscio scuro su naso e bocca
++  if (!NOPACK) { g.strokeStyle = STYLE.navy; g.lineWidth = 0.045; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.12, hdy + 0.22); g.bezierCurveTo(hdx - 0.04, sy + 0.05, sx - 0.12, sy + 0.32, bx + bw * 0.98, by + bh * 0.8); g.stroke(); }
++  // maschera: guscio scuro su naso e bocca, il filtro rotondo con un anello di luce (l'unico accento sul viso)
+   D.shape(g, STYLE.navy, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.2, hdy - 0.01, hdx + 0.25, hdy + 0.1); g.quadraticCurveTo(hdx + 0.22, hdy + 0.2, hdx + 0.1, hdy + 0.19); g.quadraticCurveTo(hdx + 0.04, hdy + 0.12, hdx + 0.06, hdy + 0.02); });
+   // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
+-  // occhio acceso nella sagoma (riferimento Limbo): un punto chiaro sopra la maschera
+-  D.shape(g, GLOW_DIM, 0, () => g.ellipse(hdx + 0.1, hdy - 0.035, 0.05, 0.045, 0, 0, Math.PI * 2));
+-  D.shape(g, STYLE.yellow, 0, () => g.ellipse(hdx + 0.105, hdy - 0.035, 0.032, 0.03, 0, 0, Math.PI * 2));
+-  g.restore();
+-  if (!NOPACK) { const t0 = T(hdx + 0.12, hdy + 0.2); g.strokeStyle = STYLE.navy; g.lineWidth = 0.045; g.lineCap = 'round'; g.beginPath(); g.moveTo(t0[0], t0[1]); g.bezierCurveTo(hdx - 0.04, sy + 0.05, sx - 0.12, sy + 0.32, bx + bw * 0.98, by + bh * 0.8); g.stroke(); }
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
+   arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
+@@ -1681,16 +1678,17 @@ function drawBack(g) {
+   D.poly(g, [[cx - 0.24, hy + 0.14], [cx - 0.26, sy + 0.1], [cx - 0.18, sy - 0.02], [cx + 0.18, sy - 0.02], [cx + 0.26, sy + 0.1], [cx + 0.24, hy + 0.14]], P.jacket);
+   D.shape(g, P.hoodie, HLW, () => g.ellipse(cx, sy - 0.01, 0.16, 0.07, 0, 0, Math.PI * 2));
+   D.rect(g, cx - 0.06, hdy + 0.1, 0.12, sy - hdy - 0.08, P.neck, HLW * 0.8);
+-  g.save(); g.translate(cx, hdy + 0.2); g.scale(1.32, 1.32); g.translate(-cx, -(hdy + 0.2));   // testa grande (stile Limbo)
+   for (const s of [-1, 1]) D.shape(g, P.skin, HLW * 0.8, () => g.ellipse(cx + s * 0.17, hdy + 0.03, 0.04, 0.055, 0, 0, Math.PI * 2));
+   D.shape(g, INK, HLW, () => g.ellipse(cx, hdy - 0.01, 0.18, 0.22, 0, 0, Math.PI * 2));
+-  if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); }
+-  g.restore();
++  if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); D.rect(g, cx - 0.09, hdy + 0.06, 0.18, 0.05, '#e8604b', HLW * 0.6); }
++  D.line(g, cx - 0.08, hdy - 0.15, cx - 0.02, hdy - 0.05, 0.02, STYLE.cobaltMid); D.line(g, cx + 0.05, hdy - 0.17, cx + 0.1, hdy - 0.08, 0.02, STYLE.cobaltMid);
+   const bx = cx - 0.22, by = sy + 0.04, bw = 0.44, bh = 0.58;
+   if (NOPACK) return;   // zaino posato sull'hub: di schiena si vede solo la giacca
+   for (const s of [-1, 1]) D.line(g, cx + s * 0.16, by + 0.04, cx + s * 0.2, sy - 0.03, 0.05);
+   // elastico della maschera dietro la testa e tubo che scende dal lato
+-  g.strokeStyle = STYLE.navy; g.lineWidth = 0.05; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + 0.2, hdy + 0.16); g.quadraticCurveTo(cx + 0.26, sy, cx + 0.08, by + 0.03); g.stroke();
++  D.line(g, cx - 0.17, hdy + 0.04, cx + 0.17, hdy + 0.06, 0.026, '#eef0cf');
++  g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.24, sy, cx + 0.08, by + 0.03); g.stroke();
++  g.strokeStyle = STYLE.cobaltMid; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.24, sy, cx + 0.08, by + 0.03); g.stroke();
+   rrect(g, bx, by + bh * 0.7, bw, bh * 0.3, 0.06, P.backpack);
+   terrarium(g, bx - 0.03, by - 0.2, bw + 0.06, bh * 0.7 + 0.22, { plants3d: true });
+   D.line(g, cx - 0.1, by + bh * 0.85, cx + 0.1, by + bh * 0.85, 0.018, STYLE.cobaltMid);
+@@ -1709,15 +1707,15 @@ function drawBackCare(g, o) {
+     capsule(g, sh, el, 0.078, 0.07, P.jacket); capsule(g, el, wr, 0.07, 0.062, P.jacket); D.circle(g, wr[0], wr[1] + 0.09, 0.064, P.skin); }
+   D.poly(g, [[cx - 0.24, hy + 0.14], [cx - 0.26, sy + 0.1], [cx - 0.18, sy - 0.02], [cx + 0.18, sy - 0.02], [cx + 0.26, sy + 0.1], [cx + 0.24, hy + 0.14]], P.jacket);
+   D.rect(g, cx - 0.06, hdy + 0.1, 0.12, sy - hdy - 0.08, P.neck, HLW * 0.8);
+-  g.save(); g.translate(cx, hdy + 0.2); g.scale(1.32, 1.32); g.translate(-cx, -(hdy + 0.2));   // testa grande (stile Limbo)
+   for (const s of [-1, 1]) D.shape(g, P.skin, HLW * 0.8, () => g.ellipse(cx + s * 0.17, hdy + 0.03, 0.04, 0.055, 0, 0, Math.PI * 2));
+   D.shape(g, INK, HLW, () => g.ellipse(cx, hdy - 0.01, 0.18, 0.22, 0, 0, Math.PI * 2));
+-  if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); }
+-  g.restore();
++  if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); D.rect(g, cx - 0.09, hdy + 0.06, 0.18, 0.05, '#e8604b', HLW * 0.6); }
++  D.line(g, cx - 0.17, hdy + 0.04, cx + 0.17, hdy + 0.06, 0.026, '#eef0cf');
+   // lo zaino BIONOMAD, un po' più grande per leggere i dettagli
+   const bw = 0.5, bh = 0.66, bx = cx - bw / 2, by = sy + 0.0;
+   for (const s of [-1, 1]) D.line(g, cx + s * 0.18, by + 0.04, cx + s * 0.2, sy - 0.03, 0.05);
+-  g.strokeStyle = STYLE.navy; g.lineWidth = 0.05; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx + 0.2, hdy + 0.16); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
++  g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
++  g.strokeStyle = STYLE.cobaltMid; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
+   rrect(g, bx, by + 0.36, bw, bh - 0.36, 0.06, P.backpack);
+   // teca trasparente con l'ecosistema; la luce della lampada la accende da dentro
+   const wx = bx, wy = by - 0.1, ww = bw, wh = 0.48;

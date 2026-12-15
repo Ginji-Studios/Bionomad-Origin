@@ -95,6 +95,30 @@ export class MenuScene extends Phaser.Scene {
       ts.speed = speed;
       return ts;
     });
+    // fasci di luce che attraversano la nebbia, respirano piano (additivi, sopra la città)
+    if (!this.textures.exists("menu_rays")) {
+      const c = document.createElement("canvas");
+      c.width = 1280;
+      c.height = 800;
+      const x = c.getContext("2d");
+      for (const [x1, wd, a] of [[700, 70, 0.16], [830, 40, 0.2], [960, 110, 0.12], [1110, 55, 0.15]]) {
+        const g = x.createLinearGradient(0, 0, 0, 640);
+        g.addColorStop(0, `rgba(247,240,237,${a})`);
+        g.addColorStop(1, "rgba(247,240,237,0)");
+        x.fillStyle = g;
+        x.beginPath();
+        x.moveTo(x1, 0);
+        x.lineTo(x1 + wd, 0);
+        x.lineTo(x1 - 120 + wd * 2.2, 640);
+        x.lineTo(x1 - 120, 640);
+        x.closePath();
+        x.fill();
+      }
+      c._noFilm = true;
+      this.textures.addCanvas("menu_rays", c);
+    }
+    // niente fasci di luce animati (richiesta di Sere)
+    this.rays = null;
     // pulviscolo sospeso nella luce
     this.motes = [...Array(36)].map(() => this.add.circle(560 + Math.random() * 720, 120 + Math.random() * 480, 1 + Math.random() * 1.6, 0xf7f0ed, 0.15 + Math.random() * 0.35).setDepth(6));
     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
@@ -114,6 +138,8 @@ export class MenuScene extends Phaser.Scene {
     // titolo in alto a sinistra, come il "MENU" di riferimento, e il pay-off sotto
     if (!this.textures.exists("home_title")) this.textures.addCanvas("home_title", titleArt(64, { color: "#F7F0ED", clean: true }));
     this.add.image(120, 96, "home_title").setOrigin(0, 0).setDepth(22);
+    // alone leggerissimo dietro il titolo, come una luce nella nebbia
+    this.add.image(120, 96, "home_title").setOrigin(0, 0).setDepth(21).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.18).setScale(1.01);
     this.add.text(130, 214, "Each breath is a choice", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setDepth(22).setAlpha(0.72);
 
     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
@@ -132,11 +158,7 @@ export class MenuScene extends Phaser.Scene {
       const z = this.add.zone(110, y - 24, 520, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
       const draw = (on) => {
         g.clear();
-        if (on) {
-          // un filo di luce a sinistra della voce attiva
-          g.fillStyle(0xf7f0ed, 0.9);
-          g.fillRect(110, y - 12, 3, 24);
-        }
+        // nessun segno accanto alla voce attiva: si accende solo il testo
         // voci spente: lo stesso bianco minerale ma velato, mai azzurro (si legge meglio sul buio)
         t.setColor("#F7F0ED");
         t.setAlpha(on ? 1 : 0.42);
@@ -156,7 +178,8 @@ export class MenuScene extends Phaser.Scene {
     };
     this.select(0);
     // piè di pagina: START del dispositivo o una foglia
-    mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
+    const hint = mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
+    this.tweens.add({ targets: hint, alpha: 0.35, duration: 1600, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     this.plantBtn = this.buttons[1];
     this.plantLabel = (s) => this.plantBtn.setLabel(s);
     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));
@@ -177,6 +200,10 @@ export class MenuScene extends Phaser.Scene {
   update(time, delta) {
     const dt = delta / 1000;
     for (const s of this.smog ?? []) s.tilePositionX += (s.speed * dt) / 4;
+    if (this.rays) {
+      this.rays.setAlpha(0.42 + 0.18 * Math.sin(time / 2600));
+      this.rays.x = 14 * Math.sin(time / 5200);
+    }
     for (const m of this.motes ?? []) {
       m.x += dt * 6;
       m.y += Math.sin((time / 1000) * 0.6 + m.x * 0.01) * dt * 3;
@@ -357,3 +384,4 @@ function homeTitle() {
   X.stroke();
   return c;
 }
+

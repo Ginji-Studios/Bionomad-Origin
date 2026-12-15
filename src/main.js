@@ -7,6 +7,7 @@ import { PlantSensors } from "./input/PlantSensors.js";
 import { filmOverlay, bandBackdrop } from "./ui/film.js";
 import { filmLook } from "./art/filmLook.js";
 import { installBrand } from "./art/brand.js";
+import { installI18n } from "./config/i18n.js";
 
 // palette biodom (blu, stile a silhouette nello smog) su tutto quello che Phaser colora
 // (riempimenti, linee, testi, sfondi, tinte): i colori scritti nelle scene finiscono sulla rampa blu
@@ -47,6 +48,8 @@ const game = new Phaser.Game({
   parent: "game"
 });
 window.game = game;
+// italiano / inglese: i testi passano dalle traduzioni (lingua scelta nella schermata città)
+installI18n(Phaser, game);
 // Phaser è trasparente per lasciar vedere la via 3D sotto: tutte le altre scene
 // (tranne la pausa, che sta sopra a un'altra) si ridanno il colore di fondo di sempre
 game.events.once("ready", () => {

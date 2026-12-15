@@ -1,0 +1,199 @@
+From 2e5b28bd7f35405d088b6ce7aad5acd48364a469 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:58:54 +0000
+Subject: [PATCH] Crediti team: teste in cerchio viste dal basso, in controluce
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/creditsArt.js      | 133 +++++++++++++++++++++++++++++++++++++
+ src/scenes/CreditsScene.js |  24 +++----
+ 2 files changed, 143 insertions(+), 14 deletions(-)
+
+diff --git a/src/art/creditsArt.js b/src/art/creditsArt.js
+index 1368bb4..2bc7515 100644
+--- a/src/art/creditsArt.js
++++ b/src/art/creditsArt.js
+@@ -583,3 +583,136 @@ export function teamGroupArt() {
+   c._noFilm = true;
+   return c;
+ }
++
++// ---------------------------------------------------------------- il team in cerchio, visto dal basso
++// Sei teste chine sulla camera, come in una foto di gruppo scattata da terra: al centro il cielo
++// nella nebbia, chiaro, e le teste in controluce attorno, con un filo di luce sul bordo. I volti
++// restano scuri, appena disegnati; capelli e accessori li rendono riconoscibili.
++const RING = { cx: 380, cy: 400, r: 178, sky: 215 };
++export const TEAM_RING_LABELS = [0, 1, 2, 3, 4, 5].map((k) => {
++  const a = -Math.PI / 2 + (k * Math.PI) / 3 - Math.PI / 6;
++  return { x: RING.cx + Math.cos(a) * 296, y: RING.cy + Math.sin(a) * 286, a };
++});
++
++function mixHex(a, b, t) {
++  const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
++  return "#" + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, "0")).join("");
++}
++
++function ringHead(X, look, k, part) {
++  const a = -Math.PI / 2 + (k * Math.PI) / 3 - Math.PI / 6;
++  const hx = RING.cx + Math.cos(a) * RING.r, hy = RING.cy + Math.sin(a) * RING.r;
++  const hair = mixHex("#0b1219", "#2b4254", (look.hairTone ?? 0.3) * (look.balayage ? 1 : 0.7));
++  const face = "#1b2936", line = "rgba(125,152,173,0.55)";
++  X.save();
++  X.translate(hx, hy);
++  X.rotate(a + Math.PI / 2); // in locale: -y verso l'esterno (la nuca), +y verso il centro (il mento)
++  const RX = 62, RY = 76;
++  const head = () => { X.beginPath(); X.ellipse(0, 0, RX, RY, 0, 0, 7); };
++  // prima passata: spalle e collo dietro, verso l'esterno (tutte prima delle teste)
++  if (part === "body") {
++    // spalle appena accennate, sfumate nel buio
++    const sg = X.createRadialGradient(0, -100, 10, 0, -100, 120);
++    sg.addColorStop(0, "rgba(13,21,29,1)");
++    sg.addColorStop(1, "rgba(13,21,29,0)");
++    X.fillStyle = sg;
++    X.beginPath(); X.ellipse(0, -100, 130, 90, 0, 0, 7); X.fill();
++    X.restore();
++    return;
++  }
++  // capelli lunghi: ricadono ai lati del viso, verso la camera
++  if (look.hair === "long") {
++    // capelli che ricadono morbidi ai lati del viso, verso la camera
++    X.fillStyle = hair;
++    X.beginPath(); X.ellipse(0, -12, RX + 12, RY + 10, 0, 0, 7); X.fill();
++    for (const sd of [-1, 1]) { X.beginPath(); X.ellipse(sd * (RX - 2), 34, 22, 62, sd * 0.12, 0, 7); X.fill(); }
++  }
++  if (look.hair === "manbun") { X.fillStyle = hair; X.beginPath(); X.arc(0, -RY - 14, 28, 0, 7); X.fill(); }
++  // viso
++  X.fillStyle = face;
++  head();
++  X.fill();
++  // orecchie
++  for (const s of [-1, 1]) { X.beginPath(); X.ellipse(s * (RX + 4), 4, 10, 16, 0, 0, 7); X.fill(); }
++  // capelli sopra (la parte verso la nuca), con la riga o la frangia
++  X.save();
++  head();
++  X.clip();
++  X.fillStyle = hair;
++  X.beginPath();
++  X.ellipse(0, -RY * 0.55, RX * 1.15, RY * (look.hair === "manbun" ? 0.6 : 0.7), 0, 0, 7);
++  X.fill();
++  if (look.frontLocks || look.earLocks) for (const s of [-1, 1]) { X.beginPath(); X.ellipse(s * RX * 0.78, 10, 18, 52, s * -0.15, 0, 7); X.fill(); }
++  if (look.beard) { X.beginPath(); X.ellipse(0, RY * 0.62, RX * 0.85, RY * 0.5, 0, 0, 7); X.fill(); }
++  X.restore();
++  if (look.hat === "cap") {
++    X.fillStyle = "#0b1219";
++    X.beginPath(); X.ellipse(0, -RY * 0.45, RX * 1.08, RY * 0.68, 0, Math.PI, 0); X.fill();
++    X.beginPath(); X.ellipse(0, -RY * 0.42, RX * 1.25, 16, 0, 0, 7); X.fill();
++  }
++  // tratti del viso appena accennati, nel blu: niente luce negli occhi
++  X.strokeStyle = line;
++  X.lineWidth = 3;
++  X.lineCap = "round";
++  X.fillStyle = line;
++  for (const s of [-1, 1]) { X.beginPath(); X.arc(s * 20, 10, 3.5, 0, 7); X.fill(); }
++  for (const s of [-1, 1]) { X.beginPath(); X.moveTo(s * 12, -6); X.lineTo(s * 29, -9); X.stroke(); }
++  X.beginPath(); X.moveTo(-2, 22); X.quadraticCurveTo(5, 30, -2, 33); X.stroke();
++  if (!look.beard) { X.beginPath(); X.moveTo(-9, 47); X.quadraticCurveTo(0, 52, 9, 47); X.stroke(); }
++  if (look.glasses) { X.lineWidth = 2.5; for (const s of [-1, 1]) { X.beginPath(); X.arc(s * 20, 10, 12.5, 0, 7); X.stroke(); } X.beginPath(); X.moveTo(-7.5, 8); X.lineTo(7.5, 8); X.stroke(); }
++  if (look.earrings) for (const s of [-1, 1]) { X.beginPath(); X.arc(s * (RX + 4), 24, 4, 0, 7); X.fill(); }
++  // filo di luce sul lato verso il centro (il cielo è lì)
++  X.strokeStyle = "rgba(247,240,237,0.75)";
++  X.lineWidth = 2.5;
++  X.beginPath();
++  X.ellipse(0, 0, RX + 1, RY + 1, 0, 0.25, Math.PI - 0.25);
++  X.stroke();
++  X.restore();
++}
++
++export function teamRingArt() {
++  const W = 1280, H = 800;
++  const c = document.createElement("canvas");
++  c.width = W;
++  c.height = H;
++  const X = c.getContext("2d");
++  X.fillStyle = LB.shadow;
++  X.fillRect(0, 0, W, H);
++  // il cielo al centro del cerchio: nebbia luminosa con un sole velato
++  const g = X.createRadialGradient(RING.cx, RING.cy, 0, RING.cx, RING.cy, RING.sky + 70);
++  g.addColorStop(0, "#F7F0ED");
++  g.addColorStop(0.35, "#C9D2DA");
++  g.addColorStop(0.62, LB.c60);
++  g.addColorStop(0.85, "rgba(84,122,151,0.6)");
++  g.addColorStop(1, "rgba(84,122,151,0)");
++  X.fillStyle = g;
++  X.beginPath();
++  X.arc(RING.cx, RING.cy, RING.sky + 70, 0, 7);
++  X.fill();
++  // nuvole di smog che attraversano il cielo
++  X.save();
++  X.beginPath();
++  X.arc(RING.cx, RING.cy, RING.sky + 40, 0, 7);
++  X.clip();
++  X.filter = "blur(10px)";
++  X.fillStyle = "rgba(125,152,173,0.45)";
++  for (const [dx, dy, rx, ry] of [[-120, -80, 140, 30], [60, -20, 170, 26], [-40, 70, 150, 24], [110, 110, 120, 22]]) { X.beginPath(); X.ellipse(RING.cx + dx, RING.cy + dy, rx, ry, -0.2, 0, 7); X.fill(); }
++  X.restore();
++  // alone fuori dal cerchio
++  const h = X.createRadialGradient(RING.cx, RING.cy, RING.sky, RING.cx, RING.cy, RING.sky + 260);
++  h.addColorStop(0, "rgba(84,122,151,0.5)");
++  h.addColorStop(1, "rgba(84,122,151,0)");
++  X.fillStyle = h;
++  X.fillRect(0, 0, W, H);
++  // le teste
++  TEAM_LOOK.forEach((look, k) => ringHead(X, look, k, "body"));
++  TEAM_LOOK.forEach((look, k) => ringHead(X, look, k, "head"));
++  // vignettatura e la destra scura per il testo
++  const v = X.createRadialGradient(RING.cx, RING.cy, 260, RING.cx, RING.cy, 900);
++  v.addColorStop(0, "rgba(17,27,36,0)");
++  v.addColorStop(1, "rgba(17,27,36,0.85)");
++  X.fillStyle = v;
++  X.fillRect(0, 0, W, H);
++  c._noFilm = true;
++  return c;
++}
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index 3100d45..68005c7 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -1,7 +1,7 @@
+ import Phaser from "../phaser.js";
+ import { setAmbient } from "../systems/Sfx.js";
+ import { TEAM_LOOK } from "../art/people.js";
+-import { productArt, teamBust, teamGroupArt, TEAM_GROUP_HEADS } from "../art/creditsArt.js";
++import { productArt, teamRingArt, TEAM_RING_LABELS } from "../art/creditsArt.js";
+ import { creditsBackdrop } from "../art/menuArt.js";
+ import { brackets, button, C, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
+ import { plantNav } from "../input/plantNav.js";
+@@ -168,20 +168,16 @@ export class CreditsScene extends Phaser.Scene {
+     });
+   }
+ 
+-  // team come una foto di gruppo in controluce: i sei a figura intera a sinistra, su una collina
+-  // nella nebbia con la luce dietro; a destra, sul buio, il titolo e i crediti
++  // team come una foto di gruppo scattata da terra: sei teste in cerchio in controluce contro il
++  // cielo nella nebbia, a sinistra; a destra, sul buio, il titolo e i crediti
+   team() {
+-    if (!this.textures.exists("credits_team_art")) this.textures.addCanvas("credits_team_art", teamGroupArt());
+-    const bg = this.add.image(0, 0, "credits_team_art").setOrigin(0);
+-    this.page.add(bg);
+-    TEAM_GROUP_HEADS.forEach((p, k) => {
+-      // nomi su due altezze alternate, così non si sovrappongono; un filo li lega alla testa
+-      const ly = p.y - (k % 2 ? 34 : 0);
+-      const t = txt(this, p.x, ly, TEAM_NAMES[k], { size: 15, weight: "700", origin: [0.5, 1] });
+-      t.setLetterSpacing?.(2);
+-      t.setAlpha(0.9);
+-      const tick = this.add.rectangle(p.x, ly + 4, 1, p.y - ly + 12, 0xf7f0ed, 0.4).setOrigin(0.5, 0);
+-      this.page.add([t, tick]);
++    if (!this.textures.exists("credits_team_ring")) this.textures.addCanvas("credits_team_ring", teamRingArt());
++    this.page.add(this.add.image(0, 0, "credits_team_ring").setOrigin(0));
++    // nomi fuori dal cerchio, ognuno vicino alla sua testa
++    TEAM_RING_LABELS.forEach((p, k) => {
++      const t = txt(this, p.x, p.y, TEAM_NAMES[k], { size: 16, weight: "700", origin: 0.5 });
++      t.setLetterSpacing?.(3);
++      this.page.add(t);
+     });
+     const X0 = 860;
+     this.page.add(this.add.image(VIEW.w - 60, 62, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
+-- 
+2.43.0
+

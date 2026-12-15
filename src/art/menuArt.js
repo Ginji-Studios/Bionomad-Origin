@@ -174,6 +174,7 @@ export function smogSky(x, W, H, { glowX = 0.68, glowY = 0.5 } = {}) {
 }
 // raggi di luce obliqui che scendono dall'alto
 function lightRays(x, W, H, rays) {
+  return; // niente fasci di luce (richiesta di Sere): resta solo l'alone morbido del cielo
   x.save();
   x.globalCompositeOperation = "lighter";
   for (const [cx, w, a] of rays) {

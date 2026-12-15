@@ -373,3 +373,345 @@ export function teamBust(scene, i, w = 176, h = 186, { arch = false } = {}) {
   addHiRes(scene, key, out, S);
   return key;
 }
+
+// ---------------------------------------------------------------- foto di gruppo del team
+// I sei del team a figura intera, in controluce come in Limbo: sagome scure con un filo di luce
+// sul bordo, in piedi su una collina nella nebbia, la luce dietro di loro. Riconoscibili dalla
+// forma (capelli lunghi, chignon, cappellino, barba, gonna, salopette), niente volti accesi.
+const GROUP = [
+  { x: 190, y: 706, s: 1.0, pose: 0.05 },
+  { x: 285, y: 690, s: 1.04, pose: 0.12 },
+  { x: 375, y: 710, s: 0.97, pose: 0.02 },
+  { x: 465, y: 692, s: 0.95, pose: 0.08 },
+  { x: 555, y: 708, s: 0.98, pose: 0.15 },
+  { x: 645, y: 692, s: 0.96, pose: 0.04 }
+];
+export const TEAM_GROUP_HEADS = GROUP.map((p) => ({ x: p.x, y: p.y - 300 * p.s - 28 }));
+
+function figure(X, look, x0, y0, s, tone, pose = 0) {
+  const U = 300 * s;
+  const px = (v) => x0 + v * U, py = (v) => y0 + v * U;
+  X.fillStyle = tone;
+  const path = (pts) => { X.beginPath(); pts.forEach(([a, b], i) => (i ? X.lineTo(px(a), py(b)) : X.moveTo(px(a), py(b)))); X.closePath(); X.fill(); };
+  const ell = (cx, cy, rx, ry, rot = 0) => { X.beginPath(); X.ellipse(px(cx), py(cy), rx * U, ry * U, rot, 0, 7); X.fill(); };
+  // gambe affusolate (coscia, ginocchio, caviglia) e scarpe basse
+  const leg = (sd) => {
+    const hx = sd * 0.04;
+    X.beginPath();
+    X.moveTo(px(hx - 0.042), py(-0.47));
+    X.quadraticCurveTo(px(hx - 0.04), py(-0.26), px(hx - 0.022), py(-0.03));
+    X.lineTo(px(hx + 0.016), py(-0.03));
+    X.quadraticCurveTo(px(hx + 0.03), py(-0.26), px(hx + 0.04), py(-0.47));
+    X.closePath();
+    X.fill();
+    ell(hx + sd * 0.006, -0.016, 0.036, 0.016);
+  };
+  leg(-1);
+  leg(1);
+  if (look.skirt) path([[-0.085, -0.48], [0.085, -0.48], [0.12, -0.27], [-0.12, -0.27]]);
+  // busto: spalle tonde, vita più stretta
+  const sw = look.jacket ? 0.112 : 0.1;
+  X.beginPath();
+  X.moveTo(px(-0.04), py(-0.835));
+  X.quadraticCurveTo(px(-sw - 0.012), py(-0.83), px(-sw), py(-0.76));
+  X.quadraticCurveTo(px(-sw + 0.02), py(-0.6), px(-0.088), py(-0.46));
+  X.lineTo(px(0.088), py(-0.46));
+  X.quadraticCurveTo(px(sw - 0.02), py(-0.6), px(sw), py(-0.76));
+  X.quadraticCurveTo(px(sw + 0.012), py(-0.83), px(0.04), py(-0.835));
+  X.closePath();
+  X.fill();
+  // braccia: spalla, gomito, polso; pose = quanto si allargano o si piegano
+  for (const sd of [-1, 1]) {
+    const a = 0.05 + (sd > 0 ? pose : pose * 0.5);
+    const sx = sd * (sw - 0.012), sy = -0.79;
+    const ex = sx + sd * (0.02 + a * 0.15), ey = -0.62;
+    const wx = ex + sd * (a * 0.2) - sd * 0.006, wy = -0.46;
+    X.lineCap = "round";
+    X.strokeStyle = tone;
+    X.lineWidth = 0.05 * U;
+    X.beginPath(); X.moveTo(px(sx), py(sy)); X.lineTo(px(ex), py(ey)); X.stroke();
+    X.lineWidth = 0.038 * U;
+    X.beginPath(); X.moveTo(px(ex), py(ey)); X.lineTo(px(wx), py(wy)); X.stroke();
+    ell(wx, wy + 0.018, 0.017, 0.026);
+  }
+  // collo e testa
+  path([[-0.024, -0.87], [0.024, -0.87], [0.028, -0.82], [-0.028, -0.82]]);
+  ell(0, -0.915, 0.06, 0.074);
+  // capelli e segni di riconoscimento
+  if (look.hair === "long") {
+    X.beginPath();
+    X.moveTo(px(-0.062), py(-0.94));
+    X.quadraticCurveTo(px(-0.085), py(-0.8), px(-0.07), py(-0.72));
+    X.lineTo(px(0.07), py(-0.72));
+    X.quadraticCurveTo(px(0.085), py(-0.8), px(0.062), py(-0.94));
+    X.closePath();
+    X.fill();
+  }
+  ell(0, -0.945, 0.064, 0.048);
+  if (look.hair === "manbun") ell(0, -1.0, 0.028, 0.026);
+  if (look.beard) path([[-0.052, -0.91], [-0.04, -0.86], [0, -0.842], [0.04, -0.86], [0.052, -0.91]]);
+  if (look.hat === "cap") { ell(0, -0.965, 0.066, 0.034); path([[0.02, -0.968], [0.115, -0.958], [0.108, -0.948], [0.02, -0.95]]); }
+  if (look.frontLocks || look.earLocks) for (const sd of [-1, 1]) path([[sd * 0.048, -0.94], [sd * 0.07, -0.94], [sd * 0.066, -0.84], [sd * 0.052, -0.85]]);
+  if (look.overalls) for (const sd of [-1, 1]) { X.strokeStyle = "rgba(84,122,151,0.35)"; X.lineWidth = 0.008 * U; X.beginPath(); X.moveTo(px(sd * 0.05), py(-0.8)); X.lineTo(px(sd * 0.045), py(-0.6)); X.stroke(); }
+  if (look.stripes) { X.strokeStyle = "rgba(84,122,151,0.3)"; X.lineWidth = 0.008 * U; for (let k = 0; k < 6; k++) { X.beginPath(); X.moveTo(px(-0.09), py(-0.74 + k * 0.045)); X.lineTo(px(0.09), py(-0.74 + k * 0.045)); X.stroke(); } }
+}
+
+export function teamGroupArt() {
+  const W = 1280, H = 800;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const X = c.getContext("2d");
+  // cielo: buio in alto, una grande luce bassa dietro il gruppo
+  const sky = X.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, LB.shadow);
+  sky.addColorStop(0.5, LB.deep);
+  sky.addColorStop(1, LB.charcoal);
+  X.fillStyle = sky;
+  X.fillRect(0, 0, W, H);
+  const glow = (cx, cy, r, stops) => {
+    const g = X.createRadialGradient(cx, cy, 0, cx, cy, r);
+    stops.forEach(([o, col]) => g.addColorStop(o, col));
+    X.fillStyle = g;
+    X.fillRect(0, 0, W, H);
+  };
+  glow(420, 560, 620, [[0, "rgba(125,152,173,0.9)"], [0.5, "rgba(84,122,151,0.45)"], [1, "rgba(84,122,151,0)"]]);
+  glow(420, 610, 330, [[0, "rgba(247,240,237,0.85)"], [0.45, "rgba(165,181,194,0.35)"], [1, "rgba(165,181,194,0)"]]);
+  // fasci di luce dall'alto
+  X.save();
+  X.globalCompositeOperation = "lighter";
+  for (const [x1, wd, a] of [[300, 90, 0.05], [470, 60, 0.06], [600, 120, 0.04]]) {
+    const g = X.createLinearGradient(0, 0, 0, 640);
+    g.addColorStop(0, `rgba(247,240,237,${a})`);
+    g.addColorStop(1, "rgba(247,240,237,0)");
+    X.fillStyle = g;
+    X.beginPath();
+    X.moveTo(x1 - 60, 0);
+    X.lineTo(x1 - 60 + wd, 0);
+    X.lineTo(x1 + 40 + wd * 1.6, 640);
+    X.lineTo(x1 + 40, 640);
+    X.closePath();
+    X.fill();
+  }
+  X.restore();
+  // lontano, nella nebbia: alberi spogli e un traliccio, sfocati
+  X.save();
+  X.filter = "blur(3px)";
+  X.fillStyle = "rgba(43,93,130,0.55)";
+  let sd = 31;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9; i++) {
+    const tx = 40 + i * 140 + rnd() * 60, th = 70 + rnd() * 90, ty = 640;
+    X.fillRect(tx, ty - th, 5, th);
+    for (let k = 0; k < 4; k++) {
+      X.beginPath();
+      X.moveTo(tx + 2, ty - th * (0.4 + k * 0.15));
+      X.lineTo(tx + 2 + (k % 2 ? 1 : -1) * (20 + rnd() * 20), ty - th * (0.6 + k * 0.15));
+      X.lineWidth = 3;
+      X.strokeStyle = "rgba(43,93,130,0.55)";
+      X.stroke();
+    }
+  }
+  X.restore();
+  // collina dove sta il gruppo
+  const ridge = (x) => 690 + 18 * Math.sin(x / 260) + (x > 820 ? (x - 820) * 0.05 : 0);
+  X.fillStyle = LB.shadow;
+  X.beginPath();
+  X.moveTo(0, H);
+  for (let x = 0; x <= W; x += 10) X.lineTo(x, ridge(x));
+  X.lineTo(W, H);
+  X.closePath();
+  X.fill();
+  X.strokeStyle = "rgba(165,181,194,0.35)";
+  X.lineWidth = 1.2;
+  X.beginPath();
+  for (let x = 0; x <= W; x += 10) (x ? X.lineTo(x, ridge(x)) : X.moveTo(x, ridge(x)));
+  X.stroke();
+  // il gruppo: prima la sagoma in bianco sfocata (alone), poi un filo di luce, poi la sagoma scura
+  const fig = document.createElement("canvas");
+  fig.width = W;
+  fig.height = H;
+  const F = fig.getContext("2d");
+  const order = [1, 3, 5, 0, 2, 4]; // la fila dietro prima
+  const tones = ["#121c26", "#0f1821", "#131e28", "#0e171f", "#121b25", "#101921"];
+  order.forEach((k) => {
+    const p = GROUP[k];
+    // filo di luce attorno alla singola figura: la stacca da quelle dietro
+    F.save();
+    F.shadowColor = "rgba(247,240,237,0.9)";
+    F.shadowBlur = 5;
+    figure(F, TEAM_LOOK[k], p.x, ridge(p.x) + (p.y - 700), p.s, tones[k], p.pose);
+    F.restore();
+    figure(F, TEAM_LOOK[k], p.x, ridge(p.x) + (p.y - 700), p.s, tones[k], p.pose);
+  });
+  const m = document.createElement("canvas");
+  m.width = W;
+  m.height = H;
+  const M = m.getContext("2d");
+  M.drawImage(fig, 0, 0);
+  M.globalCompositeOperation = "source-in";
+  M.fillStyle = LB.mineral;
+  M.fillRect(0, 0, W, H);
+  X.save();
+  X.globalAlpha = 0.35;
+  X.filter = "blur(14px)";
+  X.drawImage(m, 0, 0);
+  X.restore();
+  X.drawImage(fig, 0, 0);
+  // erba sul crinale, davanti ai piedi
+  X.fillStyle = LB.shadow;
+  for (let x = 0; x < W; x += 6 + rnd() * 10) {
+    const h = 5 + rnd() * 12, gy = ridge(x) + 4, ln = 0.15 + (rnd() - 0.5) * 0.4;
+    X.beginPath();
+    X.moveTo(x - 1.5, gy + 3);
+    X.quadraticCurveTo(x + ln * h * 0.3, gy - h * 0.5, x + ln * h, gy - h);
+    X.quadraticCurveTo(x + 1 + ln * h * 0.3, gy - h * 0.5, x + 1.5, gy + 3);
+    X.fill();
+  }
+  // la destra resta buia per il testo
+  const lg = X.createLinearGradient(760, 0, W, 0);
+  lg.addColorStop(0, "rgba(17,27,36,0)");
+  lg.addColorStop(0.35, "rgba(17,27,36,0.75)");
+  lg.addColorStop(1, "rgba(17,27,36,0.92)");
+  X.fillStyle = lg;
+  X.fillRect(760, 0, W - 760, H);
+  const v = X.createRadialGradient(430, 560, 300, 430, 560, 1000);
+  v.addColorStop(0, "rgba(17,27,36,0)");
+  v.addColorStop(1, "rgba(17,27,36,0.8)");
+  X.fillStyle = v;
+  X.fillRect(0, 0, W, H);
+  c._noFilm = true;
+  return c;
+}
+
+// ---------------------------------------------------------------- il team in cerchio, visto dal basso
+// Sei teste chine sulla camera, come in una foto di gruppo scattata da terra: al centro il cielo
+// nella nebbia, chiaro, e le teste in controluce attorno, con un filo di luce sul bordo. I volti
+// restano scuri, appena disegnati; capelli e accessori li rendono riconoscibili.
+const RING = { cx: 380, cy: 400, r: 178, sky: 215 };
+export const TEAM_RING_LABELS = [0, 1, 2, 3, 4, 5].map((k) => {
+  const a = -Math.PI / 2 + (k * Math.PI) / 3 - Math.PI / 6;
+  return { x: RING.cx + Math.cos(a) * 296, y: RING.cy + Math.sin(a) * 286, a };
+});
+
+function mixHex(a, b, t) {
+  const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, "0")).join("");
+}
+
+function ringHead(X, look, k, part) {
+  const a = -Math.PI / 2 + (k * Math.PI) / 3 - Math.PI / 6;
+  const hx = RING.cx + Math.cos(a) * RING.r, hy = RING.cy + Math.sin(a) * RING.r;
+  const hair = mixHex("#0b1219", "#2b4254", (look.hairTone ?? 0.3) * (look.balayage ? 1 : 0.7));
+  const face = "#1b2936", line = "rgba(125,152,173,0.55)";
+  X.save();
+  X.translate(hx, hy);
+  X.rotate(a + Math.PI / 2); // in locale: -y verso l'esterno (la nuca), +y verso il centro (il mento)
+  const RX = 62, RY = 76;
+  const head = () => { X.beginPath(); X.ellipse(0, 0, RX, RY, 0, 0, 7); };
+  // prima passata: spalle e collo dietro, verso l'esterno (tutte prima delle teste)
+  if (part === "body") {
+    // spalle appena accennate, sfumate nel buio
+    const sg = X.createRadialGradient(0, -100, 10, 0, -100, 120);
+    sg.addColorStop(0, "rgba(13,21,29,1)");
+    sg.addColorStop(1, "rgba(13,21,29,0)");
+    X.fillStyle = sg;
+    X.beginPath(); X.ellipse(0, -100, 130, 90, 0, 0, 7); X.fill();
+    X.restore();
+    return;
+  }
+  // capelli lunghi: ricadono ai lati del viso, verso la camera
+  if (look.hair === "long") {
+    // capelli che ricadono morbidi ai lati del viso, verso la camera
+    X.fillStyle = hair;
+    X.beginPath(); X.ellipse(0, -12, RX + 12, RY + 10, 0, 0, 7); X.fill();
+    for (const sd of [-1, 1]) { X.beginPath(); X.ellipse(sd * (RX - 2), 34, 22, 62, sd * 0.12, 0, 7); X.fill(); }
+  }
+  if (look.hair === "manbun") { X.fillStyle = hair; X.beginPath(); X.arc(0, -RY - 14, 28, 0, 7); X.fill(); }
+  // viso
+  X.fillStyle = face;
+  head();
+  X.fill();
+  // orecchie
+  for (const s of [-1, 1]) { X.beginPath(); X.ellipse(s * (RX + 4), 4, 10, 16, 0, 0, 7); X.fill(); }
+  // capelli sopra (la parte verso la nuca), con la riga o la frangia
+  X.save();
+  head();
+  X.clip();
+  X.fillStyle = hair;
+  X.beginPath();
+  X.ellipse(0, -RY * 0.55, RX * 1.15, RY * (look.hair === "manbun" ? 0.6 : 0.7), 0, 0, 7);
+  X.fill();
+  if (look.frontLocks || look.earLocks) for (const s of [-1, 1]) { X.beginPath(); X.ellipse(s * RX * 0.78, 10, 18, 52, s * -0.15, 0, 7); X.fill(); }
+  if (look.beard) { X.beginPath(); X.ellipse(0, RY * 0.62, RX * 0.85, RY * 0.5, 0, 0, 7); X.fill(); }
+  X.restore();
+  if (look.hat === "cap") {
+    X.fillStyle = "#0b1219";
+    X.beginPath(); X.ellipse(0, -RY * 0.45, RX * 1.08, RY * 0.68, 0, Math.PI, 0); X.fill();
+    X.beginPath(); X.ellipse(0, -RY * 0.42, RX * 1.25, 16, 0, 0, 7); X.fill();
+  }
+  // tratti del viso appena accennati, nel blu: niente luce negli occhi
+  X.strokeStyle = line;
+  X.lineWidth = 3;
+  X.lineCap = "round";
+  X.fillStyle = line;
+  for (const s of [-1, 1]) { X.beginPath(); X.arc(s * 20, 10, 3.5, 0, 7); X.fill(); }
+  for (const s of [-1, 1]) { X.beginPath(); X.moveTo(s * 12, -6); X.lineTo(s * 29, -9); X.stroke(); }
+  X.beginPath(); X.moveTo(-2, 22); X.quadraticCurveTo(5, 30, -2, 33); X.stroke();
+  if (!look.beard) { X.beginPath(); X.moveTo(-9, 47); X.quadraticCurveTo(0, 52, 9, 47); X.stroke(); }
+  if (look.glasses) { X.lineWidth = 2.5; for (const s of [-1, 1]) { X.beginPath(); X.arc(s * 20, 10, 12.5, 0, 7); X.stroke(); } X.beginPath(); X.moveTo(-7.5, 8); X.lineTo(7.5, 8); X.stroke(); }
+  if (look.earrings) for (const s of [-1, 1]) { X.beginPath(); X.arc(s * (RX + 4), 24, 4, 0, 7); X.fill(); }
+  // filo di luce sul lato verso il centro (il cielo è lì)
+  X.strokeStyle = "rgba(247,240,237,0.75)";
+  X.lineWidth = 2.5;
+  X.beginPath();
+  X.ellipse(0, 0, RX + 1, RY + 1, 0, 0.25, Math.PI - 0.25);
+  X.stroke();
+  X.restore();
+}
+
+export function teamRingArt() {
+  const W = 1280, H = 800;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const X = c.getContext("2d");
+  X.fillStyle = LB.shadow;
+  X.fillRect(0, 0, W, H);
+  // il cielo al centro del cerchio: nebbia luminosa con un sole velato
+  const g = X.createRadialGradient(RING.cx, RING.cy, 0, RING.cx, RING.cy, RING.sky + 70);
+  g.addColorStop(0, "#F7F0ED");
+  g.addColorStop(0.35, "#C9D2DA");
+  g.addColorStop(0.62, LB.c60);
+  g.addColorStop(0.85, "rgba(84,122,151,0.6)");
+  g.addColorStop(1, "rgba(84,122,151,0)");
+  X.fillStyle = g;
+  X.beginPath();
+  X.arc(RING.cx, RING.cy, RING.sky + 70, 0, 7);
+  X.fill();
+  // nuvole di smog che attraversano il cielo
+  X.save();
+  X.beginPath();
+  X.arc(RING.cx, RING.cy, RING.sky + 40, 0, 7);
+  X.clip();
+  X.filter = "blur(10px)";
+  X.fillStyle = "rgba(125,152,173,0.45)";
+  for (const [dx, dy, rx, ry] of [[-120, -80, 140, 30], [60, -20, 170, 26], [-40, 70, 150, 24], [110, 110, 120, 22]]) { X.beginPath(); X.ellipse(RING.cx + dx, RING.cy + dy, rx, ry, -0.2, 0, 7); X.fill(); }
+  X.restore();
+  // alone fuori dal cerchio
+  const h = X.createRadialGradient(RING.cx, RING.cy, RING.sky, RING.cx, RING.cy, RING.sky + 260);
+  h.addColorStop(0, "rgba(84,122,151,0.5)");
+  h.addColorStop(1, "rgba(84,122,151,0)");
+  X.fillStyle = h;
+  X.fillRect(0, 0, W, H);
+  // le teste
+  TEAM_LOOK.forEach((look, k) => ringHead(X, look, k, "head"));
+  // vignettatura e la destra scura per il testo
+  const v = X.createRadialGradient(RING.cx, RING.cy, 260, RING.cx, RING.cy, 900);
+  v.addColorStop(0, "rgba(17,27,36,0)");
+  v.addColorStop(1, "rgba(17,27,36,0.85)");
+  X.fillStyle = v;
+  X.fillRect(0, 0, W, H);
+  c._noFilm = true;
+  return c;
+}

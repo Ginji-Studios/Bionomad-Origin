@@ -1,0 +1,66 @@
+From f36ae4dee721b8f0bd940b6fd040dcbc518b9e02 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 14:45:32 +0000
+Subject: [PATCH] Sprite del personaggio: cappotto lungo, sciarpa, capelli
+ morbidi, maschera scura con filtro acceso
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/world/street3d.js | 22 ++++++++++++++--------
+ 1 file changed, 14 insertions(+), 8 deletions(-)
+
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index cd06967..86f3424 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1623,32 +1623,38 @@ function drawSide(g, ph, walking, amp = 1) {
+   terrarium(g, bx - 0.04, by - 0.26, bw + 0.08, bh * 0.72 + 0.28, { ph, amp });
+   }
+   // giacca aperta sulla felpa, cappuccio dietro il collo
+-  D.poly(g, [[hx - 0.2, hy + 0.08], [sx - 0.19, sy + 0.08], [sx - 0.12, sy - 0.03], [sx + 0.1, sy - 0.02], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.23, hy + 0.13], [hx - 0.2, hy + 0.15]], P.jacket);
++  // cappotto lungo fino a metà coscia: l'orlo dietro si apre un poco col passo
++  { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
+   D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
+   D.line(g, hx - 0.06, hy - 0.12, hx + 0.08, hy - 0.13, 0.022);
+   D.shape(g, P.hoodie, HLW, () => g.ellipse(sx - 0.07, sy - 0.02, 0.12, 0.07, -0.3, 0, Math.PI * 2));
+   // collo e testa
+   D.poly(g, [[hdx - 0.07, sy + 0.02], [hdx - 0.05, hdy + 0.1], [hdx + 0.06, hdy + 0.12], [hdx + 0.05, sy]], P.neck, HLW * 0.8);
++  // sciarpa avvolta al collo, la coda va indietro e si muove col passo
++  { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
++    D.shape(g, P.hoodie, 0, () => { g.moveTo(hdx - 0.1, sy - 0.06); g.quadraticCurveTo(hdx - 0.2, sy + 0.02 + sw, hdx - 0.26, sy + 0.12 + sw); g.lineTo(hdx - 0.21, sy + 0.17 + sw); g.quadraticCurveTo(hdx - 0.2, sy + 0.06, hdx - 0.06, sy); g.closePath(); }); }
+   D.shape(g, P.skin, HLW, () => g.ellipse(hdx, hdy, 0.17, 0.2, 0, 0, Math.PI * 2));
+   D.poly(g, [[hdx + 0.15, hdy - 0.03], [hdx + 0.23, hdy + 0.06], [hdx + 0.15, hdy + 0.08]], P.skin, HLW * 0.8);
+   D.shape(g, P.skin, HLW * 0.8, () => g.ellipse(hdx - 0.03, hdy + 0.02, 0.04, 0.055, 0, 0, Math.PI * 2));
+   D.line(g, hdx + 0.1, hdy - 0.02, hdx + 0.1, hdy + 0.03, 0.032);
+   D.line(g, hdx + 0.05, hdy - 0.085, hdx + 0.15, hdy - 0.075, 0.03);
+   D.line(g, hdx + 0.09, hdy + 0.125, hdx + 0.15, hdy + 0.118, 0.02);
+-  D.shape(g, INK, HLW, () => { g.moveTo(hdx + 0.14, hdy - 0.1); g.lineTo(hdx + 0.23, hdy - 0.21); g.quadraticCurveTo(hdx + 0.14, hdy - 0.31, hdx + 0.01, hdy - 0.26); g.quadraticCurveTo(hdx - 0.19, hdy - 0.26, hdx - 0.2, hdy - 0.01); g.lineTo(hdx - 0.16, hdy + 0.15); g.lineTo(hdx - 0.07, hdy + 0.1); g.lineTo(hdx - 0.07, hdy - 0.05); g.quadraticCurveTo(hdx + 0.04, hdy - 0.11, hdx + 0.14, hdy - 0.1); g.closePath(); });
++  // capelli: calotta morbida con qualche ciuffo sulla fronte e sulla nuca (niente cresta da fumetto)
++  D.shape(g, INK, 0, () => { g.moveTo(hdx + 0.16, hdy - 0.06); g.quadraticCurveTo(hdx + 0.2, hdy - 0.2, hdx + 0.06, hdy - 0.25); g.quadraticCurveTo(hdx - 0.12, hdy - 0.29, hdx - 0.2, hdy - 0.1); g.quadraticCurveTo(hdx - 0.23, hdy + 0.04, hdx - 0.15, hdy + 0.14); g.lineTo(hdx - 0.08, hdy + 0.06); g.quadraticCurveTo(hdx - 0.02, hdy - 0.08, hdx + 0.08, hdy - 0.1); g.lineTo(hdx + 0.12, hdy - 0.04); g.closePath(); });
++  for (const [ax, ay, bx2, by2] of [[0.14, -0.12, 0.21, -0.06], [0.08, -0.2, 0.17, -0.17], [-0.17, 0.05, -0.2, 0.12]]) D.shape(g, INK, 0, () => { g.moveTo(hdx + ax - 0.03, hdy + ay); g.quadraticCurveTo(hdx + (ax + bx2) / 2, hdy + (ay + by2) / 2 - 0.03, hdx + bx2, hdy + by2); g.lineTo(hdx + ax + 0.02, hdy + ay + 0.03); g.closePath(); });
+   if (FEMALE) {
+-    // coda di cavallo che scende dietro la nuca, elastico corallo
+-    D.shape(g, INK, HLW, () => { g.moveTo(hdx - 0.12, hdy - 0.21); g.quadraticCurveTo(hdx - 0.38, hdy - 0.12, hdx - 0.31, hdy + 0.12); g.quadraticCurveTo(hdx - 0.27, sy + 0.06, hdx - 0.37, sy + 0.16); g.quadraticCurveTo(hdx - 0.17, sy + 0.04, hdx - 0.17, hdy + 0.08); g.closePath(); });
+-    D.circle(g, hdx - 0.22, hdy - 0.13, 0.045, '#e8604b', HLW * 0.6);
++    // capelli lunghi sciolti dietro le spalle: ondeggiano appena col passo
++    const sw = 0.03 * Math.sin(ph) * amp;
++    D.shape(g, INK, 0, () => { g.moveTo(hdx - 0.02, hdy - 0.26); g.quadraticCurveTo(hdx - 0.3, hdy - 0.2, hdx - 0.27, hdy + 0.1); g.quadraticCurveTo(hdx - 0.25 + sw, sy + 0.08, hdx - 0.27 + sw, sy + 0.2); g.quadraticCurveTo(hdx - 0.16 + sw, sy + 0.17, hdx - 0.12, sy + 0.02); g.lineTo(hdx - 0.08, hdy + 0.06); g.closePath(); });
+   }
+-  D.line(g, hdx - 0.12, hdy - 0.17, hdx - 0.02, hdy - 0.21, 0.02, STYLE.cobaltMid); D.line(g, hdx + 0.03, hdy - 0.21, hdx + 0.13, hdy - 0.2, 0.02, STYLE.cobaltMid);
+   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
+   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
+   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+   // (non attraversa più la teca, niente filo chiaro che sfarfalla)
+   if (!NOPACK) { g.strokeStyle = STYLE.navy; g.lineWidth = 0.045; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.12, hdy + 0.22); g.bezierCurveTo(hdx - 0.04, sy + 0.05, sx - 0.12, sy + 0.32, bx + bw * 0.98, by + bh * 0.8); g.stroke(); }
+-  D.poly(g, [[hdx + 0.07, hdy + 0.03], [hdx + 0.22, hdy + 0.02], [hdx + 0.26, hdy + 0.12], [hdx + 0.15, hdy + 0.2], [hdx + 0.06, hdy + 0.14]], STYLE.person.bionomad || '#eef0cf', HLW);
+-  D.circle(g, hdx + 0.2, hdy + 0.13, 0.05, '#e3e89c', HLW * 0.9); D.circle(g, hdx + 0.2, hdy + 0.13, 0.018, INK, 0);
++  // maschera: guscio scuro su naso e bocca, il filtro rotondo con un anello di luce (l'unico accento sul viso)
++  D.shape(g, STYLE.navy, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.2, hdy - 0.01, hdx + 0.25, hdy + 0.1); g.quadraticCurveTo(hdx + 0.22, hdy + 0.2, hdx + 0.1, hdy + 0.19); g.quadraticCurveTo(hdx + 0.04, hdy + 0.12, hdx + 0.06, hdy + 0.02); });
++  D.circle(g, hdx + 0.205, hdy + 0.11, 0.045, '#e3e89c', 0); D.circle(g, hdx + 0.205, hdy + 0.11, 0.03, INK, 0);
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
+   arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
+-- 
+2.43.0
+

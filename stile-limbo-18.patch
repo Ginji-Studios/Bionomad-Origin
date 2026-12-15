@@ -1,0 +1,568 @@
+diff --git a/src/art/menuArt.js b/src/art/menuArt.js
+index 1264210..3d67025 100644
+--- a/src/art/menuArt.js
++++ b/src/art/menuArt.js
+@@ -174,6 +174,7 @@ export function smogSky(x, W, H, { glowX = 0.68, glowY = 0.5 } = {}) {
+ }
+ // raggi di luce obliqui che scendono dall'alto
+ function lightRays(x, W, H, rays) {
++  return; // niente fasci di luce (richiesta di Sere): resta solo l'alone morbido del cielo
+   x.save();
+   x.globalCompositeOperation = "lighter";
+   for (const [cx, w, a] of rays) {
+diff --git a/src/entities/Hero25.js b/src/entities/Hero25.js
+index 1cb665d..bb4eff4 100644
+--- a/src/entities/Hero25.js
++++ b/src/entities/Hero25.js
+@@ -117,8 +117,9 @@ export class Hero25 {
+     if (this.dying || this.posing) return;
+     this.dtS = this.dtS ? this.dtS + (Math.min(delta, 50) - this.dtS) * 0.25 : Math.min(delta, 50);
+     const dt = this.dtS / 1000;
+-    const target = this.frozen ? 0 : dir * this.speed;
+-    this.vx += (target - this.vx) * Math.min(1, dt * 6); // accelera e frena morbido
++    // passo da camminata, non corsa: in strada al massimo ~3,5 m/s (140 px/s), partenza e frenata dolci
++    const target = this.frozen ? 0 : dir * Math.min(this.speed, 140);
++    this.vx += (target - this.vx) * Math.min(1, dt * 3.5);
+     if (Math.abs(this.vx) < 4 && !dir) this.vx = 0;
+     this.x = Phaser.Math.Clamp(this.x + this.vx * dt, this.minX, this.maxX);
+     if (this.x <= this.minX || this.x >= this.maxX) this.vx = 0;
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index 9af7334..d4c9876 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -117,7 +117,8 @@ export class MenuScene extends Phaser.Scene {
+       c._noFilm = true;
+       this.textures.addCanvas("menu_rays", c);
+     }
+-    this.rays = this.add.image(0, 0, "menu_rays").setOrigin(0).setDepth(4).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5);
++    // niente fasci di luce animati (richiesta di Sere)
++    this.rays = null;
+     // pulviscolo sospeso nella luce
+     this.motes = [...Array(36)].map(() => this.add.circle(560 + Math.random() * 720, 120 + Math.random() * 480, 1 + Math.random() * 1.6, 0xf7f0ed, 0.15 + Math.random() * 0.35).setDepth(6));
+     const LIME = "#E9EA9F", CREAM = "#EEEBDF", NIGHT = "#16080F", TEAL = "#003F3A";
+diff --git a/src/scenes/SetupScene.js b/src/scenes/SetupScene.js
+index 7d1dd42..843e407 100644
+--- a/src/scenes/SetupScene.js
++++ b/src/scenes/SetupScene.js
+@@ -71,7 +71,6 @@ function limboCity(scene, id, w, h) {
+   c.width = w * 2; c.height = h * 2; c._noFilm = true;
+   const g = c.getContext("2d", { willReadFrequently: true });
+   const k = Math.max(c.width / src.width, c.height / src.height);
+-  g.filter = "blur(1.5px)";
+   g.drawImage(src, (c.width - src.width * k) / 2, (c.height - src.height * k) / 2, src.width * k, src.height * k);
+   g.filter = "none";
+   const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+@@ -84,17 +83,17 @@ function limboCity(scene, id, w, h) {
+       const i = (y * c.width + x) * 4;
+       const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+       // soglia morbida: sotto = sagoma, sopra = cielo/nebbia
+-      const t0 = Math.max(0, Math.min(1, (L - 0.36) / 0.14)), t = t0 * t0 * (3 - 2 * t0);
++      const t0 = Math.max(0, Math.min(1, (L - 0.1) / 0.75)), t = t0 * (0.6 + 0.4 * t0);   // filtro leggero: i monumenti restano leggibili
+       const sky = top.map((v, j) => v + (low[j] - v) * Math.min(1, 0.35 + fy * 1.3));
+       const mass = INK.map((v, j) => v + (MID[j] - v) * fy * 0.6);
+       // nebbia: velo che sale dal basso, più fitto con lo smog
+-      const fog = Math.min(1, Math.max(0, (fy - 0.45) / 0.55)) * (0.25 + smog * 0.6);
++      const fog = Math.min(1, Math.max(0, (fy - 0.55) / 0.45)) * (0.1 + smog * 0.3);
+       for (let j = 0; j < 3; j++) { const v = mass[j] + (sky[j] - mass[j]) * t; d[i + j] = v + (low[j] - v) * fog; }
+     }
+   }
+   g.putImageData(img, 0, 0);
+   const glow = g.createRadialGradient(c.width * 0.6, c.height * 0.2, 4, c.width * 0.6, c.height * 0.2, c.width * 0.75);
+-  glow.addColorStop(0, "rgba(247,240,237,0.35)"); glow.addColorStop(1, "rgba(247,240,237,0)");
++  glow.addColorStop(0, "rgba(247,240,237,0.18)"); glow.addColorStop(1, "rgba(247,240,237,0)");
+   g.fillStyle = glow; g.fillRect(0, 0, c.width, c.height);
+   g.globalCompositeOperation = "destination-in";
+   g.fillStyle = "#000";
+@@ -181,9 +180,8 @@ export class SetupScene extends Phaser.Scene {
+     this._leaving = false;
+     fadeIn(this, 300);
+     setAmbient(null);
+-    this.add.image(0, 0, leavesBg(this)).setOrigin(0);
+-    // penombra sul fondo: le schede sono l'unica cosa accesa
+-    this.add.rectangle(0, 0, VIEW.w, VIEW.h, 0x111b24, 0.5).setOrigin(0);
++    this.add.image(0, 0, smogBg(this)).setOrigin(0);
++
+     this.city = this.registry.get("origin") ?? "milano";
+     this.op = "a";
+     plantNav(this, { left: () => this.move(-1), right: () => this.move(1) });
+@@ -337,8 +335,6 @@ export class SetupScene extends Phaser.Scene {
+       img.setScale(340 / img.height);
+       card.add(img);
+       if (sel) this.tweens.add({ targets: img, y: img.y - 3, duration: 1800, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+-      card.add(txt(this, x + 32, y + 448, name, { size: 26, weight: "600", origin: [0, 0.5], color: "#F7F0ED" }));
+-      card.add(txt(this, x + W - 32, y + 448, `OP-0${i + 1}`, { size: 11, color: "#F7F0ED", origin: [1, 0.5] }).setAlpha(0.55));
+       const by = y + H - 76;
+       const bg = this.add.graphics();
+       if (sel) softPanel(bg, x + 24, by, W - 48, 50, { fill: 0xf7f0ed, alpha: 0.95, r: 25, rim: false, glow: false });
+@@ -412,7 +408,59 @@ function spotTex(scene) {
+   return key;
+ }
+ 
+-// fondo della scelta: cielo di smog con la luce che filtra e grandi foglie in controluce (fermo)
++// fondo della scelta in stile Limbo: buio in alto, una luce lontana, la città vera (Milano,
++// Reykjavík e Delhi in fila) come sagome nella nebbia in basso, banchi di smog sopra
++function smogBg(scene) {
++  const key = "setup_smog_bg";
++  if (scene.textures.exists(key)) return key;
++  const W = VIEW.w, H = VIEW.h, c = document.createElement("canvas");
++  c.width = W; c.height = H; c._noFilm = true;
++  const g = c.getContext("2d");
++  const sky = g.createLinearGradient(0, 0, 0, H);
++  sky.addColorStop(0, "#0d151d"); sky.addColorStop(0.55, "#1C2B39"); sky.addColorStop(0.85, "#2B3B4A"); sky.addColorStop(1, "#1C2B39");
++  g.fillStyle = sky; g.fillRect(0, 0, W, H);
++  const glow = g.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.55);
++  glow.addColorStop(0, "rgba(165,181,194,0.45)"); glow.addColorStop(1, "rgba(165,181,194,0)");
++  g.fillStyle = glow; g.fillRect(0, 0, W, H);
++  // sagome della città in tre file, sempre più scure verso lo spettatore
++  ["reykjavik", "milano", "delhi"].forEach((id, i) => {
++    const sk = buildSkyline(id, { viewW: W, viewH: H });
++    const t = document.createElement("canvas"); t.width = W; t.height = H;
++    const q = t.getContext("2d");
++    sk.layers.forEach(({ canvas }) => {
++      const a = canvas.getContext("2d").getImageData(0, 0, canvas.width, 4).data; let op = 0;
++      for (let j = 3; j < a.length; j += 4) op += a[j] > 200 ? 1 : 0;
++      if (op < a.length / 4 * 0.6) q.drawImage(canvas, -i * 260, 40 + i * 30);
++    });
++    q.globalCompositeOperation = "source-in";
++    q.fillStyle = ["#3a4c5c", "#24323f", "#111B24"][i]; q.fillRect(0, 0, W, H);
++    g.globalAlpha = [0.5, 0.75, 0.95][i]; g.drawImage(t, 0, 0); g.globalAlpha = 1;
++    const fog = g.createLinearGradient(0, H * 0.5, 0, H);
++    fog.addColorStop(0, "rgba(125,152,173,0)"); fog.addColorStop(1, "rgba(125,152,173,0.18)");
++    g.fillStyle = fog; g.fillRect(0, 0, W, H);
++  });
++  const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
++  v.addColorStop(0, "rgba(13,21,29,0)"); v.addColorStop(1, "rgba(13,21,29,0.75)");
++  g.fillStyle = v; g.fillRect(0, 0, W, H);
++  scene.textures.addCanvas(key, c);
++  return key;
++}
++function raysTex(scene) {
++  const key = "setup_rays";
++  if (scene.textures.exists(key)) return key;
++  const W = VIEW.w, H = VIEW.h, c = document.createElement("canvas");
++  c.width = W; c.height = H; c._noFilm = true;
++  const g = c.getContext("2d");
++  for (const [x, w, a] of [[0.3, 90, 0.08], [0.46, 140, 0.1], [0.62, 70, 0.07], [0.75, 110, 0.06]]) {
++    const gr = g.createLinearGradient(0, 0, 0, H * 0.9);
++    gr.addColorStop(0, `rgba(247,240,237,${a})`); gr.addColorStop(1, "rgba(247,240,237,0)");
++    g.fillStyle = gr; g.beginPath(); g.moveTo(W * x, 0); g.lineTo(W * x + w, 0); g.lineTo(W * x + w * 2.2 + 120, H * 0.9); g.lineTo(W * x + 120, H * 0.9); g.closePath(); g.fill();
++  }
++  scene.textures.addCanvas(key, c);
++  return key;
++}
++
++// fondo della scelta (vecchio): cielo di smog con la luce che filtra e grandi foglie in controluce (fermo)
+ function leavesBg(scene) {
+   const key = "setup_leaves";
+   if (scene.textures.exists(key)) return key;
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index cc1df30..cd06967 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -95,7 +95,7 @@ const LINE = 0.055;   // spessore del tratto a china, in metri
+ 
+ /* LIVELLO: luoghi ed eventi (come nella base) */
+ const LEVEL = {
+-  start: 3, end: 142, speed: 5.6,
++  start: 3, end: 142, speed: 3.5,
+   places: CITY.places,
+   // vie trasversali: strisce pedonali, semaforo, cartello e rallentamento
+   crossings: [24, 58, 76, 108].map((x, i) => ({ x, name: CITY.crossings[i] })),
+@@ -306,7 +306,8 @@ const SMOG = (() => {
+   })();
+ 
+   const rays = [];
+-  for (const [x, w, z] of [[8, 5, -11], [37, 3.5, -14], [62, 6, -10], [96, 4, -13], [124, 5.5, -11], [146, 3, -12]]) {
++  // niente fasci di luce (richiesta di Sere): lista vuota, resta solo la nebbia
++  for (const [x, w, z] of []) {
+     const mat = new THREE.MeshBasicMaterial({ map: rayTex, color: light, transparent: true, opacity: 0.2 * (1.25 - density * 0.6), blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 34), mat);
+     m.position.set(x, 13, z); m.rotation.z = 0.3; m.renderOrder = 3; scene.add(m);
+@@ -321,7 +322,7 @@ const SMOG = (() => {
+   };
+ })();
+ function blot(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return ((hh(xi, yi, s) * (1 - u) + hh(xi + 1, yi, s) * u) * (1 - v) + (hh(xi, yi + 1, s) * (1 - u) + hh(xi + 1, yi + 1, s) * u) * v) * 2 - 1; }
+-const LIT = hexRGB(STYLE.yellow), MIN = hexRGB('#f7f0ed'), GLOW_DIM = '#7fc79a', DIM = hexRGB(GLOW_DIM);
++const LIT = hexRGB(STYLE.yellow), MIN = hexRGB('#f7f0ed'), GLOW_DIM = '#7fc79a', DIM = hexRGB(GLOW_DIM), GLOW_HALF = '#5fa0c8', HALF = hexRGB(GLOW_HALF);
+ function printify(g, W, H, ppu, glow = false) {
+   const img = g.getImageData(0, 0, W, H), d = img.data, P = STYLE.print, s1 = (inkRand() * 4294967295) >>> 0, bs = Math.max(2, ppu * 0.45);
+   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+@@ -338,6 +339,8 @@ function printify(g, W, H, ppu, glow = false) {
+       const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; continue;
+     }
+     // seconda luce della teca (piante sul fondo, dentro il vetro): tono medio, dà profondità
++    // lato in luce delle foglie (volume 2.5D): un tono scuro appena schiarito
++    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+     if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+     // edifici come il personaggio: quasi una sola massa scura, i dettagli appena accennati
+     const t0 = Math.max(0, Math.min(1, (v - 0.08) / 0.6)), u = t0 * t0 * (3 - 2 * t0) * (lit ? 1 : F === FAMS[0] ? 0.45 : 0.92);
+@@ -1404,22 +1407,38 @@ function busStop() {
+   return g;
+ }
+ function office() {
++  // palazzo per uffici razionalista milanese, a volumi veri (2.5D): corpo scuro, lesene che sporgono,
++  // finestre incassate con il davanzale, cornicione aggettante, portico al piano terra con l'ingresso acceso
+   const g = new THREE.Group();
+-  pbox(g, 5.8, 6.8, 3.8, 0, 3.4, 0, { ppu: 52, side: paintSide(STYLE.cobaltMid), top: paintRoof, front: (c, w, h) => {
+-    D.fill(c, STYLE.cobaltLight, 0, 0, w, h);
+-    D.rect(c, 0, h - 1.2, w, 1.2, STYLE.cobaltDark, LW);
+-    for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
+-      const x = w / 2 - 1.65 + k * 1.65 - 0.62, y = h - (2.3 + r * 2.1) - 0.78;
+-      D.rect(c, x, y, 1.25, 1.55, Y, LW); D.line(c, x + 0.62, y, x + 0.62, y + 1.55, LW * 0.6); D.line(c, x, y + 0.9, x + 1.25, y + 0.9, LW * 0.6);
+-      D.rect(c, x + 0.15, y + 1.2, 0.95, 0.07, INK, 0); D.rect(c, x + 0.25, y + 0.95, 0.32, 0.25, INK, 0);
+-      if (inkRand() < 0.5) { D.circle(c, x + 0.88, y + 1.0, 0.08, INK, 0); D.rect(c, x + 0.79, y + 1.08, 0.18, 0.13, INK, 0); }
++  const W = 7.2, H = 9, DP = 4, wall = STYLE.cobaltDark, deep = STYLE.navy;
++  pbox(g, W, H, DP, 0, H / 2, 0, { ppu: 36, side: (c, w, h) => { D.fill(c, deep, 0, 0, w, h); for (let y = 2.2; y < h; y += 2.1) D.fill(c, INK, 0, h - y, w, 0.06); }, top: INK, front: (c, w, h) => {
++    D.fill(c, wall, 0, 0, w, h);
++    // fasce marcapiano appena accennate
++    for (let y = 2.2; y < h; y += 2.1) D.fill(c, deep, 0, h - y - 0.08, w, 0.08);
++    // vani delle finestre (incassati: la profondità la danno i davanzali e le lesene in rilievo)
++    for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
++      const x = 0.55 + k * 1.6, y = h - (2.75 + r * 2.1) - 1.25, lit = (r * 4 + k) % 5 === 2;
++      D.fill(c, INK, x, y, 1.0, 1.25);
++      D.fill(c, lit ? Y : STYLE.navy, x + 0.08, y + 0.08, 0.84, 1.09);
++      D.fill(c, INK, x + 0.48, y + 0.08, 0.04, 1.09);
++      if (lit) D.fill(c, STYLE.cobaltMid, x + 0.08, y + 0.75, 0.84, 0.42);
+     }
+-    D.rect(c, w / 2 - 1.2, h - 1.62, 2.4, 0.42, Y, LW);
+-    c.fillStyle = INK; c.font = '800 0.28px Syne, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UFFICI', w / 2, h - 1.41);
+-    D.arch(c, w / 2, h, 1.35, 1.05, Y, LW); D.line(c, w / 2, h - 0.9, w / 2, h, LW * 0.6);
+-    D.fill(c, INK, 0, 0, w, 0.22); D.marks(c, w, h, 14);
++    // portico: arcate scure al piano terra
++    D.fill(c, INK, 0, h - 2.2, w, 2.2);
++    D.marks(c, w, h, 10);
+   } });
+-  pbox(g, 6.1, 0.28, 4.1, 0, 6.94, 0, { front: INK, side: INK, top: INK });
++  // lesene in rilievo tra le finestre
++  for (let k = 0; k <= 4; k++) pbox(g, 0.28, H - 2.2, 0.22, -W / 2 + 0.28 + k * 1.6, 2.2 + (H - 2.2) / 2, DP / 2 + 0.11, { front: wall, side: deep, top: wall, ppu: 20 });
++  // davanzali che proiettano un filo d'ombra
++  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) pbox(g, 1.15, 0.08, 0.18, -W / 2 + 1.05 + k * 1.6, 2.7 + r * 2.1, DP / 2 + 0.09, { front: deep, side: INK, top: STYLE.cobaltMid, ppu: 20 });
++  // cornicione aggettante
++  pbox(g, W + 0.5, 0.35, DP + 0.5, 0, H + 0.17, 0, { front: deep, side: deep, top: INK, ppu: 20 });
++  // portico: pilastri davanti, ingresso vetrato acceso in fondo
++  for (let k = 0; k <= 4; k++) pbox(g, 0.32, 2.2, 0.32, -W / 2 + 0.28 + k * 1.6, 1.1, DP / 2 + 0.55, { front: deep, side: INK, top: deep, ppu: 20 });
++  pbox(g, W, 0.25, 0.9, 0, 2.08, DP / 2 + 0.45, { front: deep, side: deep, top: wall, ppu: 20 });
++  pbox(g, 1.6, 1.9, 0.05, 0, 0.95, DP / 2 + 0.02, { front: (c, w, h) => { D.fill(c, Y, 0, 0, w, h); D.fill(c, INK, w / 2 - 0.03, 0, 0.06, h); D.fill(c, INK, 0, 0, w, 0.1); }, side: INK, ppu: 40, glow: true });
++  // targa piccola, non un cartello da fumetto
++  pbox(g, 1.0, 0.22, 0.04, 0, 2.45, DP / 2 + 0.23, { front: (c, w, h) => { D.fill(c, INK, 0, 0, w, h); c.fillStyle = STYLE.cobaltMid; c.font = '600 0.13px Archivo, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UFFICI', w / 2, h / 2 + 0.01); }, side: INK, ppu: 120 });
+   return g;
+ }
+ const busGroup = withBlue(busStop); busGroup.position.set(LEVEL.events[0].x, 0, -4.75); scene.add(busGroup);
+@@ -1431,9 +1450,10 @@ const finish = new THREE.Group(); scene.add(finish);
+ for (const dx of [-1.8, 1.8]) pmesh(finish, new THREE.CylinderGeometry(0.06, 0.06, 3.2, 8), INK, LEVEL.end + dx, 1.6, -1.7, 0);
+ const bannerCv = document.createElement('canvas'); bannerCv.width = 512; bannerCv.height = 128;
+ const bannerTex = new THREE.CanvasTexture(bannerCv); bannerTex.colorSpace = THREE.SRGBColorSpace;
+-const drawBanner = () => { const b = bannerCv.getContext('2d'); b.fillStyle = INK; b.fillRect(0, 0, 512, 128); b.strokeStyle = Y; b.lineWidth = 10; b.strokeRect(6, 6, 500, 116); b.fillStyle = Y; b.font = '800 62px Syne, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText('ARRIVO', 256, 66); bannerTex.needsUpdate = true; };
++// traguardo sobrio: lastra scura con la scritta minerale velata, niente cartello giallo/verde
++const drawBanner = () => { const b = bannerCv.getContext('2d'); b.clearRect(0, 0, 512, 128); b.fillStyle = '#111b24'; b.beginPath(); b.roundRect(4, 20, 504, 88, 44); b.fill(); b.fillStyle = 'rgba(247,240,237,0.75)'; b.font = '600 44px Archivo, Arial, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText('ARRIVO', 256, 66); bannerTex.needsUpdate = true; };
+ drawBanner(); document.fonts && document.fonts.ready.then(drawBanner);
+-const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: bannerTex })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
++const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
+ 
+ /* tram moderno a pianale ribassato, vetrate continue e muso arrotondato */
+ const tram = new THREE.Group(); scene.add(tram);
+@@ -1499,12 +1519,13 @@ function terrarium(g, x, y, w, h, o = {}) {
+   const lit = o.lit ?? 1, on = lit > 0.08, B = STYLE.yellow, M = '#2f6b58';
+   const r = Math.min(w * 0.5, h * 0.4);
+   const shell = () => { g.moveTo(x, y + h); g.lineTo(x, y + r); g.arc(x + w / 2, y + r, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.closePath(); };
+-  // vetro: acceso o spento
++  // vetro: acceso o spento; con poca luce la parte bassa resta in penombra
+   D.shape(g, on ? B : M, 0, shell);
+   g.save(); g.beginPath(); shell(); g.clip();
++  if (on && lit < 0.98) D.fill(g, GLOW_DIM, x, y + h * (0.15 + 0.8 * lit), w, h);
+   const sw = 0.03 * Math.sin(o.ph ?? 0) * (o.amp ?? 1), lean = o.lean ?? 0;
+   const soil = y + h * 0.8;
+-  const P = on ? INK : '#10342b', BK = on ? GLOW_DIM : '#18443a', VEIN = on ? B : M;
++  const P = on ? INK : '#10342b', BK = on ? GLOW_DIM : '#18443a', VEIN = on ? B : M, SH = on ? GLOW_HALF : '#18443a';
+   const tip = (bx, len, a, k = 1) => [bx + Math.sin(a + lean) * len + sw * k, soil - Math.cos(a + lean) * len];
+   // stelo affusolato (più spesso alla base)
+   const stem = (c, bx, tx, ty, wd) => D.shape(g, c, 0, () => { g.moveTo(bx - wd, soil); g.quadraticCurveTo(bx + (tx - bx) * 0.15 - wd * 0.5, soil - (soil - ty) * 0.55, tx, ty); g.quadraticCurveTo(bx + (tx - bx) * 0.15 + wd * 0.5, soil - (soil - ty) * 0.55, bx + wd, soil); g.closePath(); });
+@@ -1515,7 +1536,7 @@ function terrarium(g, x, y, w, h, o = {}) {
+       const t = i / (n + 1), px = bx + (tx - bx) * t ** 1.4, py = soil + (ty - soil) * t, l = len * 0.3 * (1 - t * 0.75), ang = Math.atan2(ty - soil, tx - bx);
+       for (const sd of [-1, 1]) {
+         const ex = px + Math.cos(ang + sd * 1.05) * l, ey = py + Math.sin(ang + sd * 1.05) * l;
+-        D.shape(g, c, 0, () => { g.moveTo(px, py); g.quadraticCurveTo((px + ex) / 2 + Math.cos(ang) * l * 0.35, (py + ey) / 2 + Math.sin(ang) * l * 0.35, ex, ey); g.quadraticCurveTo((px + ex) / 2 - Math.cos(ang) * l * 0.1, (py + ey) / 2 - Math.sin(ang) * l * 0.1, px, py); });
++        D.shape(g, c === P && sd > 0 ? SH : c, 0, () => { g.moveTo(px, py); g.quadraticCurveTo((px + ex) / 2 + Math.cos(ang) * l * 0.35, (py + ey) / 2 + Math.sin(ang) * l * 0.35, ex, ey); g.quadraticCurveTo((px + ex) / 2 - Math.cos(ang) * l * 0.1, (py + ey) / 2 - Math.sin(ang) * l * 0.1, px, py); });
+       }
+     }
+   };
+@@ -1531,6 +1552,12 @@ function terrarium(g, x, y, w, h, o = {}) {
+       g.bezierCurveTo(tx - nx * wd * 0.6 - dx * 0.2, ty - ny * wd * 0.6 - dy * 0.2, mx - nx * wd * 1.1 - dx * 0.15, my - ny * wd * 1.1 - dy * 0.15, mx, my);
+     });
+     if (!veins) return;
++    // metà in luce: la foglia si piega lungo la nervatura e prende volume
++    D.shape(g, SH, 0, () => {
++      g.moveTo(mx, my);
++      g.bezierCurveTo(mx + nx * wd * 1.1 - dx * 0.15, my + ny * wd * 1.1 - dy * 0.15, tx + nx * wd * 0.6 - dx * 0.2, ty + ny * wd * 0.6 - dy * 0.2, tx, ty);
++      g.lineTo(mx, my);
++    });
+     g.strokeStyle = VEIN; g.lineWidth = w * 0.012; g.globalAlpha = 0.55;
+     g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + dx * 0.85, my + dy * 0.85);
+     for (const t of [0.25, 0.45, 0.65]) for (const sd of [-1, 1]) { const px = mx + dx * t, py = my + dy * t; g.moveTo(px, py); g.lineTo(px + nx * sd * wd * 0.7 * (1 - t * 0.5) + dx * 0.12, py + ny * sd * wd * 0.7 * (1 - t * 0.5) + dy * 0.12); }
+@@ -1553,7 +1580,7 @@ function terrarium(g, x, y, w, h, o = {}) {
+   // terra e muschio sul fondo (più scura se bagnata), cuscinetti di muschio arrotondati
+   const wet = (o.water ?? 1) > 0.4;
+   D.shape(g, wet ? INK : '#18443a', 0, () => { g.moveTo(x, y + h); g.lineTo(x, soil + 0.01); for (let i = 0; i <= 10; i++) g.lineTo(x + (w * i) / 10, soil + 0.01 * Math.sin(i * 2.1)); g.lineTo(x + w, y + h); g.closePath(); });
+-  for (let i = 0; i < 6; i++) D.shape(g, P, 0, () => g.ellipse(x + w * (0.06 + i * 0.18), soil + 0.004, w * (0.07 + (i % 2) * 0.03), w * 0.045, 0, Math.PI, 0));
++  for (let i = 0; i < 6; i++) { const mx = x + w * (0.06 + i * 0.18), rw = w * (0.07 + (i % 2) * 0.03); D.shape(g, P, 0, () => g.ellipse(mx, soil + 0.004, rw, w * 0.045, 0, Math.PI, 0)); D.shape(g, SH, 0, () => g.ellipse(mx - rw * 0.25, soil - w * 0.022, rw * 0.45, w * 0.014, 0, 0, Math.PI * 2)); }
+   // polvere nel vetro quando l'aria è viziata
+   if (o.dust) for (let i = 0; i < 14; i++) D.circle(g, x + w * (0.08 + ((i * 0.37) % 0.84)), y + h * (0.15 + ((i * 0.23) % 0.6)), w * 0.013, INK, 0);
+   g.restore();
+@@ -1646,6 +1673,7 @@ function drawBack(g) {
+   if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); D.rect(g, cx - 0.09, hdy + 0.06, 0.18, 0.05, '#e8604b', HLW * 0.6); }
+   D.line(g, cx - 0.08, hdy - 0.15, cx - 0.02, hdy - 0.05, 0.02, STYLE.cobaltMid); D.line(g, cx + 0.05, hdy - 0.17, cx + 0.1, hdy - 0.08, 0.02, STYLE.cobaltMid);
+   const bx = cx - 0.22, by = sy + 0.04, bw = 0.44, bh = 0.58;
++  if (NOPACK) return;   // zaino posato sull'hub: di schiena si vede solo la giacca
+   for (const s of [-1, 1]) D.line(g, cx + s * 0.16, by + 0.04, cx + s * 0.2, sy - 0.03, 0.05);
+   // elastico della maschera dietro la testa e tubo che scende dal lato
+   D.line(g, cx - 0.17, hdy + 0.04, cx + 0.17, hdy + 0.06, 0.026, '#eef0cf');
+@@ -1682,13 +1710,36 @@ function drawBackCare(g, o) {
+   // teca trasparente con l'ecosistema; la luce della lampada la accende da dentro
+   const wx = bx, wy = by - 0.1, ww = bw, wh = 0.48;
+   const lit = o.light > 0.08;
+-  terrarium(g, wx, wy, ww, wh, { ph: o.t * 2, amp: 0.5, lit: o.light, water: o.water, lean: o.air < 0.4 ? 0.35 : 0, dust: o.air < 0.5 });
+-  if (lit) for (let i = 0; i < 4; i++) { const lx = wx + 0.08 + i * (ww - 0.16) / 3; D.poly(g, [[lx - 0.012, wy + 0.1], [lx + 0.012, wy + 0.1], [lx + 0.04 * o.light, wy + 0.1 + 0.16 * o.light], [lx - 0.04 * o.light, wy + 0.1 + 0.16 * o.light]], STYLE.cream, 0); }
+-  // irrigazione: barra con gli ugelli e acqua che scende
+-  D.line(g, wx + 0.06, wy + 0.2, wx + ww - 0.06, wy + 0.2, 0.014, INK);
+-  if (o.irrigating) for (let i = 0; i < 12; i++) { const dx = wx + 0.07 + (i % 6) * (ww - 0.14) / 5, dy = wy + 0.21 + ((o.t * 1.8 + i * 0.37) % 1) * (wh - 0.3); D.shape(g, '#eef0cf', HLW * 0.4, () => g.ellipse(dx, dy, 0.009, 0.02, 0, 0, Math.PI * 2)); }
+-  // aria viziata: polvere nel vetro; con la ventola le righe dell'aria la portano via
+-  if (o.venting) for (let i = 0; i < 4; i++) { const yy = wy + 0.1 + i * 0.045, sh = (o.t * 1.6 + i * 0.27) % 1; D.line(g, wx + 0.02 + sh * (ww - 0.12), yy, wx + 0.1 + sh * (ww - 0.12), yy, 0.01, '#eef0cf'); }
++  // la ventola muove le foglie: più aria, più ondeggiano
++  terrarium(g, wx, wy, ww, wh, { ph: o.t * (o.venting ? 7 : 2), amp: o.venting ? 2.4 : 0.5, lit: o.light, water: o.water, lean: o.air < 0.4 ? 0.35 : 0, dust: o.air < 0.5 && !o.venting });
++  g.save(); g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx, wy + ww / 2); g.arc(wx + ww / 2, wy + ww / 2, ww / 2, Math.PI, 0); g.lineTo(wx + ww, wy + wh); g.closePath(); g.clip();
++  // LUCE: lampada in alto nella teca, i raggi scendono e si allargano con l'intensità
++  D.fill(g, INK, wx + ww * 0.25, wy + 0.035, ww * 0.5, 0.018);
++  if (lit) for (let i = 0; i < 5; i++) { const lx = wx + ww * (0.3 + i * 0.1), sp = 0.06 * o.light; g.globalAlpha = 0.5; D.poly(g, [[lx - 0.006, wy + 0.055], [lx + 0.006, wy + 0.055], [lx + sp, wy + 0.055 + 0.3 * o.light], [lx - sp, wy + 0.055 + 0.3 * o.light]], STYLE.yellow, 0); g.globalAlpha = 1; }
++  // ACQUA: barra con gli ugelli, gocce scure in controluce e schizzi sul terriccio
++  const soilY = wy + wh * 0.8;
++  D.line(g, wx + 0.04, wy + 0.2, wx + ww - 0.04, wy + 0.2, 0.012, INK);
++  for (let k = 0; k < 6; k++) D.circle(g, wx + 0.07 + k * (ww - 0.14) / 5, wy + 0.207, 0.008, INK, 0);
++  if (o.irrigating || o.tap) for (let i = 0; i < 18; i++) {
++    const col = i % 6, ph = (o.t * 2.2 + i * 0.37) % 1, dx = wx + 0.07 + col * (ww - 0.14) / 5 + Math.sin(i * 3.1) * 0.006, dy = wy + 0.215 + ph * (soilY - wy - 0.215);
++    D.shape(g, INK, 0, () => { g.moveTo(dx, dy - 0.016); g.quadraticCurveTo(dx + 0.008, dy, dx, dy + 0.007); g.quadraticCurveTo(dx - 0.008, dy, dx, dy - 0.016); });
++    if (ph > 0.85) { const r = (ph - 0.85) / 0.15 * 0.025; g.strokeStyle = INK; g.lineWidth = 0.004; g.beginPath(); g.ellipse(dx, soilY - 0.004, r, r * 0.3, 0, Math.PI, 0); g.stroke(); }
++  }
++  // ARIA: correnti che attraversano la teca e portano via la polvere
++  if (o.venting || o.hold) for (let i = 0; i < 6; i++) {
++    const yy = wy + 0.1 + i * 0.05, sh = (o.t * 1.4 + i * 0.23) % 1, x1 = wx - 0.05 + sh * (ww + 0.1);
++    g.strokeStyle = GLOW_HALF; g.lineWidth = 0.007; g.lineCap = 'round';
++    g.beginPath(); g.moveTo(x1 - 0.09, yy); g.bezierCurveTo(x1 - 0.06, yy - 0.02, x1 - 0.03, yy + 0.02, x1, yy); g.stroke();
++    D.circle(g, x1 + 0.02, yy + Math.sin(o.t * 6 + i) * 0.01, 0.005, INK, 0);
++  }
++  // TEMPERATURA: fuori range l'aria trema (onde di calore che salgono)
++  if (o.tempOk === false) for (let i = 0; i < 4; i++) {
++    const bx0 = wx + ww * (0.2 + i * 0.2), ph = (o.t * 0.8 + i * 0.25) % 1, yy = soilY - ph * (soilY - wy - 0.1);
++    g.strokeStyle = GLOW_HALF; g.lineWidth = 0.006; g.beginPath();
++    for (let k = 0; k <= 8; k++) { const yk = yy - k * 0.012; g.lineTo(bx0 + Math.sin(k * 1.3 + o.t * 8) * 0.008, yk); }
++    g.stroke();
++  }
++  g.restore();
+   // display della temperatura
+   const dy0 = by + 0.43;
+   D.rect(g, bx + 0.06, dy0, bw - 0.24, 0.1, INK, HLW * 0.6);
+@@ -1719,7 +1770,7 @@ function drawBackCare(g, o) {
+ }
+ // disegno della cura ridisegnato al volo (12 volte al secondo, il tratto "vibra" come nel prototipo)
+ const careCv = document.createElement('canvas');
+-const CARE_PPU = 170;
++const CARE_PPU = 320;   // teca nitida anche da vicino
+ careCv.width = Math.round(1.4 * CARE_PPU); careCv.height = Math.round(2.6 * CARE_PPU);
+ const careTex = new THREE.CanvasTexture(careCv); careTex.colorSpace = THREE.SRGBColorSpace;
+ function paintCare(o) {
+@@ -1764,14 +1815,15 @@ const hero = withLines(() => withBlue(makeHero)); hero.root.scale.setScalar(1.12
+   gr.addColorStop(0, 'rgba(247,240,237,1)'); gr.addColorStop(0.3, 'rgba(247,240,237,0.5)'); gr.addColorStop(0.65, 'rgba(247,240,237,0.12)'); gr.addColorStop(1, 'rgba(247,240,237,0)');
+   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+   // controluce: un velo verticale che svanisce verso il basso (non taglia il pavimento)
+-  const vc = document.createElement('canvas'); vc.width = 64; vc.height = 128;
+-  const vg = vc.getContext('2d'), vr = vg.createRadialGradient(32, 52, 2, 32, 52, 46);
++  // texture quadrata con il gradiente tutto dentro: stirata sul piano diventa un'ellisse morbida, senza bordi
++  const vc = document.createElement('canvas'); vc.width = 128; vc.height = 128;
++  const vg = vc.getContext('2d'), vr = vg.createRadialGradient(64, 56, 2, 64, 60, 62);
+   vr.addColorStop(0, 'rgba(247,240,237,0.9)'); vr.addColorStop(0.5, 'rgba(247,240,237,0.25)'); vr.addColorStop(1, 'rgba(247,240,237,0)');
+-  vg.fillStyle = vr; vg.fillRect(0, 0, 64, 128);
++  vg.fillStyle = vr; vg.fillRect(0, 0, 128, 128);
+   vg.globalCompositeOperation = 'destination-in';
+-  const fade = vg.createLinearGradient(0, 0, 0, 128); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.25, 'rgba(0,0,0,1)'); fade.addColorStop(0.7, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+-  vg.fillStyle = fade; vg.fillRect(0, 0, 64, 128);
+-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(vc), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
++  const fade = vg.createLinearGradient(0, 0, 0, 128);   // sfuma anche in alto e in basso fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.25, 'rgba(0,0,0,1)'); fade.addColorStop(0.7, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
++  vg.fillStyle = fade; vg.fillRect(0, 0, 128, 128);
++  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(vc), transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+   halo.position.set(0, 1.85, -0.3); halo.renderOrder = 1; hero.root.add(halo);
+   // pozza di luce morbida ai piedi: la teca illumina il marciapiede, bordi che sfumano nel buio
+   const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+@@ -1810,6 +1862,7 @@ function bareSet() {
+       walk: [...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))),
+       settle: [0, Math.PI].map((ph) => SETTLE.map((a) => frame((g) => drawSide(g, ph, true, a)))),
+       idle: [frame((g) => drawSide(g, 0, false))],
++      back: [frame((g) => drawBack(g))],
+     };
+   });
+   NOPACK = false; Object.assign(L, keep);
+@@ -1882,9 +1935,9 @@ const viewPaint = (g, w, h) => {
+ };
+ const roomBeamTex = (() => {
+   const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
+-  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(247,240,237,0.9)'); g.addColorStop(1, 'rgba(247,240,237,0)');
++  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(247,240,237,0)'); g.addColorStop(0.18, 'rgba(247,240,237,0.75)'); g.addColorStop(1, 'rgba(247,240,237,0)');
+   x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+-  const s2 = x.createLinearGradient(0, 0, 64, 0); s2.addColorStop(0, 'rgba(0,0,0,1)'); s2.addColorStop(0.2, 'rgba(0,0,0,0)'); s2.addColorStop(0.8, 'rgba(0,0,0,0)'); s2.addColorStop(1, 'rgba(0,0,0,1)');
++  const s2 = x.createLinearGradient(0, 0, 64, 0); s2.addColorStop(0, 'rgba(0,0,0,1)'); s2.addColorStop(0.35, 'rgba(0,0,0,0)'); s2.addColorStop(0.65, 'rgba(0,0,0,0)'); s2.addColorStop(1, 'rgba(0,0,0,1)');
+   x.globalCompositeOperation = 'destination-out'; x.fillStyle = s2; x.fillRect(0, 0, 64, 256);
+   return new THREE.CanvasTexture(c);
+ })();
+@@ -1900,6 +1953,79 @@ const roomPoolTex = (() => {
+   x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+   return new THREE.CanvasTexture(c);
+ })();
++// veduta fotografica per l'ufficio: card_<città>.jpg in toni minerali, con nebbia che sale dal basso
++function officePhotoView(g, wins, z) {
++  const minX = Math.min(...wins.map((w) => w[0])), maxX = Math.max(...wins.map((w) => w[0] + w[2]));
++  const span = maxX - minX, top = Math.max(...wins.map((w) => w[1] + w[3])), bot = Math.min(...wins.map((w) => w[1]));
++  const img = new Image();
++  img.onload = () => {
++    // ogni vetro mostra la foto intera (niente ingrandimento sfocato)
++    const [, , ww0, wh0] = wins[0], W = 1000, H = Math.round(W * wh0 / ww0);
++    const c = document.createElement('canvas'); c.width = W; c.height = H;
++    const q = c.getContext('2d', { willReadFrequently: true });
++    const k = Math.max(W / img.width, H / img.height);
++    // inquadra la parte alta della foto (i palazzi, non la strada)
++    q.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
++    const im = q.getImageData(0, 0, W, H), d = im.data;
++    const INKc = hexRGB('#111b24'), MIDc = hexRGB('#2b3b4a'), FOGc = hexRGB('#c9d0d6'), MINc = hexRGB('#f7f0ed');
++    for (let y = 0; y < H; y++) {
++      const fy = y / H, fog = Math.max(0, (fy - 0.5) / 0.5) * 0.25;
++      for (let x = 0; x < W; x++) {
++        const i = (y * W + x) * 4;
++        const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
++        const t0 = Math.max(0, Math.min(1, (L - 0.18) / 0.55)), t = t0 * t0 * (3 - 2 * t0);
++        for (let j = 0; j < 3; j++) {
++          // ombre → inchiostro, mezzitoni → blu, luci → nebbia/minerale: foto vera, palette del gioco
++          let v = t < 0.5 ? INKc[j] + (MIDc[j] - INKc[j]) * (t / 0.5) : MIDc[j] + (FOGc[j] - MIDc[j]) * ((t - 0.5) / 0.5);
++          if (t > 0.85) v += (MINc[j] - v) * ((t - 0.85) / 0.15);
++          d[i + j] = v + (FOGc[j] - v) * fog;
++        }
++      }
++    }
++    q.putImageData(im, 0, 0);
++    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
++    for (const [wx, wy, ww, wh] of wins) {
++      const t = tex.clone(); t.needsUpdate = true;
++      const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({ map: t, fog: false }));
++      m.position.set(wx + ww / 2, wy + wh / 2, z); g.add(m);
++      // montante centrale del vetro
++      const mu = new THREE.Mesh(new THREE.PlaneGeometry(0.06, wh), new THREE.MeshBasicMaterial({ color: '#111b24', fog: false }));
++      mu.position.set(wx + ww / 2, wy + wh / 2, z + 0.004); g.add(mu);
++    }
++  };
++  img.src = new URL(`../assets/o25/card_${CITY_ID}.jpg`, import.meta.url).href;
++}
++// teca dell'Home Hub (riferimento di Sere): vetro squadrato, bonsai, luce dall'alto, basamento con comandi
++function hubCase(q, w, h) {
++  const B = STYLE.yellow, base = h * 0.36, cy = h - base;                 // cy: piano del basamento
++  // basamento: blocco scuro con il pannello e i comandi accesi
++  D.fill(q, STYLE.navy, w * 0.04, cy, w * 0.92, base);
++  D.fill(q, INK, w * 0.04, cy, w * 0.92, h * 0.025);
++  D.fill(q, STYLE.cobaltDark, w * 0.3, cy + base * 0.18, w * 0.4, base * 0.62);
++  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D.circle(q, w * (0.36 + k * 0.093), cy + base * (0.32 + r * 0.17), w * 0.016, r === 0 ? B : GLOW_DIM, 0);
++  D.fill(q, B, w * 0.37, cy + base * 0.2, w * 0.1, base * 0.06); D.fill(q, B, w * 0.53, cy + base * 0.2, w * 0.1, base * 0.06);
++  // vetro: luce piena in alto, più velata in basso (profondità)
++  const gx = w * 0.06, gw = w * 0.88, gy = h * 0.02, gh = cy - gy;
++  D.fill(q, B, gx, gy, gw, gh);
++  D.fill(q, GLOW_DIM, gx, gy + gh * 0.72, gw, gh * 0.28);
++  // barra di luce e tubi sottili sul soffitto della teca
++  D.fill(q, INK, gx, gy, gw, gh * 0.05);
++  q.strokeStyle = GLOW_DIM; q.lineWidth = w * 0.008;
++  for (let k = 0; k < 3; k++) { q.beginPath(); q.moveTo(gx + gw * 0.1, gy + gh * (0.1 + k * 0.035)); q.lineTo(gx + gw * 0.9, gy + gh * (0.1 + k * 0.035)); q.stroke(); }
++  // bonsai: vaso basso, tronco che si torce, chiome a nuvola
++  const px = w / 2, py = cy - gh * 0.04;
++  D.shape(q, INK, 0, () => { q.moveTo(px - w * 0.26, py - gh * 0.1); q.lineTo(px + w * 0.26, py - gh * 0.1); q.lineTo(px + w * 0.22, py); q.lineTo(px - w * 0.22, py); q.closePath(); });
++  D.shape(q, INK, 0, () => { q.moveTo(px - w * 0.05, py - gh * 0.1); q.bezierCurveTo(px - w * 0.02, py - gh * 0.3, px + w * 0.12, py - gh * 0.35, px + w * 0.02, py - gh * 0.48); q.bezierCurveTo(px - w * 0.06, py - gh * 0.56, px - w * 0.02, py - gh * 0.62, px + w * 0.01, py - gh * 0.66); q.lineTo(px + w * 0.035, py - gh * 0.65); q.bezierCurveTo(px + w * 0.02, py - gh * 0.6, px + w * 0.0, py - gh * 0.55, px + w * 0.07, py - gh * 0.47); q.bezierCurveTo(px + w * 0.16, py - gh * 0.36, px + w * 0.05, py - gh * 0.28, px + w * 0.06, py - gh * 0.1); q.closePath(); });
++  // rami
++  q.strokeStyle = INK; q.lineWidth = w * 0.02; q.lineCap = 'round';
++  for (const [x1, y1, x2, y2] of [[0.03, 0.45, -0.25, 0.42], [0.04, 0.4, 0.27, 0.36], [0.02, 0.57, -0.17, 0.62], [0.03, 0.6, 0.2, 0.66]]) { q.beginPath(); q.moveTo(px + w * x1, py - gh * y1); q.quadraticCurveTo(px + w * (x1 + x2) / 2, py - gh * (Math.max(y1, y2) + 0.04), px + w * x2, py - gh * y2); q.stroke(); }
++  // chiome: nuvole di foglie piatte sotto, gonfie sopra
++  const pad = (cx, cy2, rw, rh) => { for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI; D.shape(q, INK, 0, () => q.ellipse(px + w * cx + Math.cos(a) * w * rw * 0.7, py - gh * cy2 - Math.sin(a) * gh * rh * 0.6, w * rw * 0.38, gh * rh * 0.55, 0, 0, Math.PI * 2)); } D.fill(q, INK, px + w * (cx - rw * 0.95), py - gh * cy2 - gh * rh * 0.1, w * rw * 1.9, gh * rh * 0.3); };
++  pad(-0.25, 0.44, 0.14, 0.07); pad(0.27, 0.38, 0.13, 0.07); pad(-0.17, 0.64, 0.12, 0.065); pad(0.2, 0.68, 0.12, 0.065); pad(0.02, 0.73, 0.15, 0.08);
++  // telaio del vetro: montanti sottili, riflesso verticale
++  for (const fx of [gx, gx + gw - w * 0.02]) D.fill(q, INK, fx, gy, w * 0.02, gh);
++  D.fill(q, STYLE.cream, gx + gw * 0.08, gy + gh * 0.12, w * 0.012, gh * 0.55);
++}
+ function buildRoom(kind) {
+   const base = { home: 300, office: 360, bus: 420 }[kind];
+   const x0 = base, x1 = base + ROOM_W, cxr = base + ROOM_W / 2, H = kind === 'bus' ? 3.6 : 5, BACK = kind === 'bus' ? -2.6 : -4.6;
+@@ -1931,6 +2057,9 @@ function buildRoom(kind) {
+     D.rect(q, 0, h - 0.25, w, 0.25, lk.trim, LW * 0.6);
+   };
+   pbox(g, ROOM_W + 2, H, 0.3, cxr, H / 2, BACK - 0.15, { front: wallPaint, side: lk.trim, top: INK, ppu: 30, glow: true });
++  // ufficio: fuori dalle finestre la città vera, una foto filtrata nei toni del gioco (palazzi
++  // scuri, cielo di nebbia chiara). Le finestre sono un'unica veduta che continua da un vetro all'altro
++  if (kind === 'office') officePhotoView(g, wins.map(([wx, wy, ww, wh]) => [x0 - 1 + wx, wy, ww, wh]), BACK + 0.012);
+   // le finestre sbavano luce nella stanza: alone morbido sulla parete (niente rettangoli piatti)
+   for (const [wx, wy, ww, wh] of wins) {
+     const bloom = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.7, wh * 1.9), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+@@ -1949,7 +2078,7 @@ function buildRoom(kind) {
+     const beam = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.1, H * 1.2), new THREE.MeshBasicMaterial({ map: roomBeamTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+     beam.position.set(x0 - 1 + wx + ww / 2, H * 0.45, BACK + 1.6);
+     beam.rotation.x = -0.55;
+-    g.add(beam);
++    // fasci di luce tolti (richiesta di Sere): resta la pozza sul pavimento
+     const pool = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.5, 3.4), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+     pool.rotation.x = -Math.PI / 2;
+     pool.position.set(x0 - 1 + wx + ww / 2, 0.04, BACK + 2.4);
+@@ -1959,18 +2088,20 @@ function buildRoom(kind) {
+   const plant = (x, z, s = 1) => { pcyl(g, 0.28 * s, 0.22 * s, 0.5 * s, 12, x, 0.25 * s, z, (q, w, h) => { D.fill(q, '#e8604b', 0, 0, w, h); D.line(q, 0, 0.08, w, 0.08, LW * 0.6); }, { ppu: 40 }); for (let i = 0; i < 6; i++) pmesh(g, new THREE.IcosahedronGeometry(R(0.16, 0.26) * s, 0), pick(STYLE.plants), x + R(-0.25, 0.25) * s, (0.65 + R(0, 0.45)) * s, z + R(-0.15, 0.15), 0.025); };
+   // l'Home Hub: una stazione grande quanto un mobile, a terra. Base con lo schermo, cupola di vetro
+   // illuminata con l'ecosistema dentro (stesse piante dello zaino), alone di luce sul pavimento
+-  const hubAt = (x, y, z, s = 1.9) => {
+-    pcyl(g, 0.34 * s, 0.4 * s, 0.34 * s, 24, x, y + 0.17 * s, z, (q, w, h) => { D.fill(q, STYLE.cobaltDark, 0, 0, w, h); D.rect(q, w * 0.42, h * 0.25, w * 0.16, h * 0.45, INK, 0); for (let k = 0; k < 3; k++) D.circle(q, w * 0.45 + k * w * 0.035, h * 0.48, h * 0.05, STYLE.yellow, 0); }, { ppu: 40 });
+-    const domeTex = face(0.62, 0.8, (q, w, h) => terrarium(q, 0, 0, w, h, { lit: 1 }), 220, 0, true);
+-    domeTex.transparent = true; domeTex.alphaTest = 0.4; domeTex.side = THREE.DoubleSide;
+-    const dome = new THREE.Mesh(new THREE.PlaneGeometry(0.62 * s, 0.8 * s), domeTex);
+-    dome.position.set(x, y + (0.34 + 0.4) * s, z + 0.05); g.add(dome);
++  const hubAt = (x, y, z, s = 1.6) => {
++    // l'Home Hub come nel riferimento: teca di vetro squadrata con il bonsai, barra di luce in alto,
++    // basamento con il pannello dei comandi. Disegnata come sagoma piatta, accesa da dentro
++    const HW = 1.0, HH = 1.75;
++    const caseTex = face(HW, HH, (q, w, h) => hubCase(q, w, h), 220, 0, true);
++    caseTex.transparent = true; caseTex.alphaTest = 0.4; caseTex.side = THREE.DoubleSide;
++    const dome = new THREE.Mesh(new THREE.PlaneGeometry(HW * s, HH * s), caseTex);
++    dome.position.set(x, y + HH * s / 2, z + 0.05); g.add(dome);
+     const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4 * s, 2.4 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+-    glow.position.set(x, y + 0.75 * s, z - 0.05); g.add(glow);
++    glow.position.set(x, y + 1.15 * s, z - 0.05); g.add(glow);
+     const pool = new THREE.Mesh(new THREE.PlaneGeometry(3 * s, 1.8 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+     pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.05, z + 0.8); g.add(pool);
+     // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia): la teca accesa
+-    const pk = new THREE.Group(); pk.position.set(x + 0.62 * s, y, z + 0.2); pk.visible = false; g.add(pk);
++    const pk = new THREE.Group(); pk.position.set(x + 0.78 * s, y, z + 0.2); pk.visible = false; g.add(pk);
+     const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1 }); }, 200, 0, true);
+     pkMat.transparent = true; pkMat.alphaTest = 0.4; pkMat.side = THREE.DoubleSide;
+     const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.3, 0.9 * 1.3), pkMat); pkM.position.y = 0.45 * 1.3; pk.add(pkM);
+@@ -2182,7 +2313,7 @@ return {
+       const which = Math.round(S.phase / Math.PI) % 2, k = Math.min(SETTLE.length - 1, Math.floor((1 - S.amt) * SETTLE.length));
+       tex = H.settle[which][k];
+     }
+-    if (SHOW.pose === 'back') tex = hero.back[0];
++    if (SHOW.pose === 'back') tex = (SHOW.bare ? bareSet() : hero).back[0];
+     // cura dello zaino: il disegno si rifà al volo con i valori veri (manopole, acqua, aria)
+     if (SHOW.care) {
+       const c = SHOW.care;
+@@ -2212,7 +2343,7 @@ return {
+         if (Rm?.door) Rm.door.want = w.t < 1.75 ? 1 : 0;
+         const u = ease(Math.min(1, Math.max(0, (w.t - 0.45) / 1.2)));
+         SHOW.hz = zIn * u; SHOW.hs = 1 - 0.1 * u; SHOW.bob = w.t > 0.45 && w.t < 1.65 ? Math.abs(Math.sin(w.t * 8)) * 0.05 : 0;
+-        if (w.t > 0.4) tex = (SHOW.bare ? hero.back : hero.back)[0];
++        if (w.t > 0.4) tex = (SHOW.bare ? bareSet() : hero).back[0];
+         if (w.t > 2.25) { hero.root.visible = false; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0; SHOW.dw = null; w.done?.(); }
+       } else {
+         if (w.t < 0.05) hero.root.visible = true;
+@@ -2332,7 +2463,7 @@ return {
+     FEMALE = f;
+     const L = STYLE.lines, keep = { ...L };
+     Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 });
+-    const old = [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle] : [])];
++    const old = [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : [])];
+     const frame = (draw) => face(HERO_W, HERO_H, draw, 180, 0).map;
+     withBlue(() => {
+       hero.walk.splice(0, WALK_N, ...[...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))));

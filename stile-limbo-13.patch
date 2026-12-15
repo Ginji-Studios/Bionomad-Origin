@@ -1,0 +1,65 @@
+From 2d6c8ac1111f8483a7506a174022277f573ec12e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 14:05:57 +0000
+Subject: [PATCH] Crediti team: nomi nella colonna dei testi, non sopra le
+ teste
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/scenes/CreditsScene.js | 25 ++++++++++---------------
+ 1 file changed, 10 insertions(+), 15 deletions(-)
+
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index 68005c7..c21a3d3 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -1,7 +1,7 @@
+ import Phaser from "../phaser.js";
+ import { setAmbient } from "../systems/Sfx.js";
+ import { TEAM_LOOK } from "../art/people.js";
+-import { productArt, teamRingArt, TEAM_RING_LABELS } from "../art/creditsArt.js";
++import { productArt, teamRingArt } from "../art/creditsArt.js";
+ import { creditsBackdrop } from "../art/menuArt.js";
+ import { brackets, button, C, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
+ import { plantNav } from "../input/plantNav.js";
+@@ -173,27 +173,22 @@ export class CreditsScene extends Phaser.Scene {
+   team() {
+     if (!this.textures.exists("credits_team_ring")) this.textures.addCanvas("credits_team_ring", teamRingArt());
+     this.page.add(this.add.image(0, 0, "credits_team_ring").setOrigin(0));
+-    // nomi fuori dal cerchio, ognuno vicino alla sua testa
+-    TEAM_RING_LABELS.forEach((p, k) => {
+-      const t = txt(this, p.x, p.y, TEAM_NAMES[k], { size: 16, weight: "700", origin: 0.5 });
+-      t.setLetterSpacing?.(3);
+-      this.page.add(t);
+-    });
+     const X0 = 860;
+     this.page.add(this.add.image(VIEW.w - 60, 62, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
+     this.page.add(txt(this, X0, 170, "IL TEAM", { size: 48, weight: "700", origin: [0, 0.5] }));
+     this.page.add(txt(this, X0 + 2, 214, "Chi ha dato forma a O₂RIGIN", { size: 19, origin: [0, 0.5] }).setAlpha(0.75));
+     const lines = [
+-      ["O₂RIGIN", 24, "700", 1, 290],
+-      ["Una macchina comunicativa per BIODOM+", 19, "400", 0.9, 322],
+-      ["Laboratorio di Sintesi", 19, "400", 0.9, 386],
+-      ["Politecnico di Milano", 19, "400", 0.9, 414],
+-      ["Phaser · three.js · Arduino UNO R4 WiFi", 16, "400", 0.7, 470],
+-      ["Grazie per aver giocato", 19, "700", 1, 540]
++      ["Claudia · Federico · Anouk", 21, "700", 1, 264],
++      ["Serena · Francesca · Marta", 21, "700", 1, 294],
++      ["O₂RIGIN", 22, "700", 1, 366],
++      ["Una macchina comunicativa per BIODOM+", 18, "400", 0.9, 396],
++      ["Laboratorio di Sintesi · Politecnico di Milano", 17, "400", 0.85, 448],
++      ["Phaser · three.js · Arduino UNO R4 WiFi", 16, "400", 0.7, 478],
++      ["Grazie per aver giocato", 19, "700", 1, 548]
+     ];
+     lines.forEach(([s2, size, weight, a, y]) => this.page.add(txt(this, X0, y, s2, { size, weight, origin: [0, 0.5] }).setAlpha(a)));
+-    this.page.add(this.add.rectangle(X0, 356, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
+-    this.page.add(this.add.rectangle(X0, 510, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
++    this.page.add(this.add.rectangle(X0, 332, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
++    this.page.add(this.add.rectangle(X0, 516, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
+   }
+ 
+   drawCrew({ g, x, y, cw, label }) {
+-- 
+2.43.0
+

@@ -2,7 +2,7 @@ import Phaser from "../phaser.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
 import { EMERGENCY_ACTIONS, EVENTS } from "../config/events.js";
-import { completeEvent, currentEvent, dayTime, failRun, getRun, cityZone, cityTemp } from "../systems/RunManager.js";
+import { completeEvent, currentEvent, dayTime, eventAt, failRun, getRun, cityZone, cityTemp, recordTask } from "../systems/RunManager.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Bionomad } from "../systems/Bionomad.js";
 import { snowfall } from "../world/snow.js";
@@ -85,7 +85,8 @@ export class EventScene extends Phaser.Scene {
       this.ppm = PX_PER_M;
       if (this.points.man) this.man = this.st.npc(this.toM(this.points.man), 2);
     } else {
-      const room = this.st.room(loc);
+      // la mensa ha una sua stanza se la via 3D la offre (st.hasRoom("mensa")), altrimenti si usa l'ufficio
+      const room = this.st.room(loc === "mensa" && !this.st.hasRoom?.("mensa") ? "office" : loc);
       this.worldW = VIEW.w;
       this.points = { ...room.points };
       this.toM = room.toM;
@@ -126,7 +127,7 @@ export class EventScene extends Phaser.Scene {
     this.mark = this.marker3d();
     this.bio = new BioPanel(this);
     // sfondo ravvicinato delle task: il posto in cui si è, di giorno o di sera
-    this.bioContext = { kind: ["bus", "office", "home"].includes(loc) ? loc : "street", night: this.time_ === "night" };
+    this.bioContext = { kind: ["bus", "office", "home"].includes(loc) ? loc : loc === "mensa" ? (this.st.hasRoom?.("mensa") ? "mensa" : "office") : "street", night: this.time_ === "night" };
     // interni (pareti blu) e sera: testo chiaro; all'aperto di giorno: antracite
     this.tasks.setDark(this.bioContext.night || !OUTDOOR.has(loc));
     this.bioKeys = bioKeys(this);
@@ -351,6 +352,8 @@ export class EventScene extends Phaser.Scene {
 
   finishBio(success) {
     this.bio.close();
+    recordTask(this.registry, success);
+    this.run = getRun(this.registry);
     this.pad.setVisible(true);
     if (success) PlantSensors.send("G");
     if (this.bioEmergency) {
@@ -547,7 +550,7 @@ export class EventScene extends Phaser.Scene {
       // già a casa a fine giornata: niente tragitto, si va alla cutscene finale.
       // Evento successivo nello stesso posto (ufficio → ufficio, casa → casa): si resta lì.
       if (finished && here === "home") goTo(this, "OutroScene", { inside: this.event.location === "home", night: this.event.steps.some((st) => st.type === "sleep") });
-      else if (!finished && nextId && EVENTS[nextId].location === here) goTo(this, "EventScene");
+      else if (!finished && nextId && eventAt(run)?.location === here) goTo(this, "EventScene");
       else goTo(this, "TravelScene");
     });
   }

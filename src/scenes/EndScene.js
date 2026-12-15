@@ -1,7 +1,7 @@
 import Phaser from "../phaser.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
-import { getRun } from "../systems/RunManager.js";
+import { getRun, verdict } from "../systems/RunManager.js";
 import { getStreet3D, mount3D, LOC_X } from "../world/street3d.js";
 import { FONT, goTo, fadeIn, VIEW } from "../ui/hud.js";
 import { softPanel } from "../ui/hud.js";
@@ -24,6 +24,9 @@ export class EndScene extends Phaser.Scene {
     setAmbient(null);
     const run = getRun(this.registry);
     const win = data?.result !== "lose" && !run?.failed;
+    // verdetto (flow definitivo): pronto se a casa con almeno il 70% delle cure riuscite
+    const vd = verdict(run);
+    const ready = win && vd.ready;
     const origin = getOrigin(this.registry);
     this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
 
@@ -64,30 +67,30 @@ export class EndScene extends Phaser.Scene {
       this.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
 
     text(X + 44, Y + 44, `${NAME[origin.id] ?? origin.city} · FINE GIORNATA`, 13, "#FF6B5A", { mono: true });
-    text(X + 44, Y + 92, win ? "Giornata completata" : "Ossigeno esaurito", 44, "#E9EA9F");
-    g.fillStyle(T.coral, 1);
-    g.fillRect(X + 44, Y + 128, 48, 5);
+    text(X + 44, Y + 86, win ? "Giornata conclusa" : "Ossigeno esaurito", 40, "#E9EA9F");
+    // il verdetto sulla bravura del giocatore
+    this.add.text(X + 44, Y + 114, ready ? "Sei pronto ad adoperare dispositivi BIONOMAD!" : "Riprova la simulazione per acquisire esperienza.", { fontFamily: FONT, fontSize: "21px", color: "#EEEBDF", wordWrap: { width: W - 88 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0);
 
     // esito
-    const pw = 340, py = Y + 158;
-    if (win) {
+    const pw = 340, py = Y + 172;
+    if (ready) {
       g.fillStyle(T.lime, 1);
       g.fillRect(X + 44, py, pw, 46);
     } else {
       g.lineStyle(2, T.coral, 1);
       g.strokeRect(X + 45, py + 1, pw - 2, 44);
     }
-    text(X + 44 + pw / 2, py + 23, win ? "✓  OPERATORE CONFORME" : "✗  OPERATORE NON CONFORME", 17, win ? "#16080F" : "#FF6B5A", { ox: 0.5 });
+    text(X + 44 + pw / 2, py + 23, ready ? "✓  OPERATORE PRONTO" : "✗  SERVE PIÙ ESPERIENZA", 17, ready ? "#16080F" : "#FF6B5A", { ox: 0.5 });
 
     // numeri della giornata
-    const done = run?.results?.filter((r) => r === "ok").length ?? 0;
-    const total = run?.events?.length ?? 0;
+    const done = vd.ok;
+    const total = vd.total;
     const o2 = win ? run?.oxygen ?? 0 : 0;
     const stat = (sx, label, value) => {
       text(sx, Y + 244, label, 12, "#7B969A", { mono: true });
       text(sx, Y + 278, value, 32, "#EEEBDF");
     };
-    stat(X + 44, "TAPPE", `${done}/${total}`);
+    stat(X + 44, "CURE RIUSCITE", `${done}/${total}`);
     stat(X + 220, "OSSIGENO FINALE", `${Math.round(o2 * 100)}%`);
     stat(X + 430, "DIFFICOLTÀ", origin.difficulty ?? "");
     // barra dell'ossigeno che si riempie
@@ -124,7 +127,7 @@ export class EndScene extends Phaser.Scene {
       this.add.zone(x, by2, w, h).setOrigin(0).setInteractive({ useHandCursor: true })
         .on("pointerover", () => draw(true)).on("pointerout", () => draw(false)).on("pointerup", cb);
     };
-    btn(X + 44, 320, "RIGIOCA  ▶", true, () => goTo(this, "SetupScene"));
+    btn(X + 44, 320, ready ? "RIGIOCA  ▶" : "RIPROVA  ▶", true, () => goTo(this, "SetupScene"));
     btn(X + 388, 208, "MENU", false, () => goTo(this, "MenuScene"));
     text(X + 44, Y + H - 20, "INVIO rigioca  ·  ESC menu  ·  START menu", 11, "#7B969A", { mono: true });
 

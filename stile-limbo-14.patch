@@ -1,0 +1,43 @@
+From c1ab244fac077e7c065bd61b60582f07b4f38a4c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 14:07:00 +0000
+Subject: [PATCH] Crediti team: nomi in piccolo sopra il ringraziamento
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/scenes/CreditsScene.js | 16 +++++++---------
+ 1 file changed, 7 insertions(+), 9 deletions(-)
+
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index c21a3d3..5a6e3a6 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -178,17 +178,15 @@ export class CreditsScene extends Phaser.Scene {
+     this.page.add(txt(this, X0, 170, "IL TEAM", { size: 48, weight: "700", origin: [0, 0.5] }));
+     this.page.add(txt(this, X0 + 2, 214, "Chi ha dato forma a O₂RIGIN", { size: 19, origin: [0, 0.5] }).setAlpha(0.75));
+     const lines = [
+-      ["Claudia · Federico · Anouk", 21, "700", 1, 264],
+-      ["Serena · Francesca · Marta", 21, "700", 1, 294],
+-      ["O₂RIGIN", 22, "700", 1, 366],
+-      ["Una macchina comunicativa per BIODOM+", 18, "400", 0.9, 396],
+-      ["Laboratorio di Sintesi · Politecnico di Milano", 17, "400", 0.85, 448],
+-      ["Phaser · three.js · Arduino UNO R4 WiFi", 16, "400", 0.7, 478],
+-      ["Grazie per aver giocato", 19, "700", 1, 548]
++      ["O₂RIGIN", 22, "700", 1, 290],
++      ["Una macchina comunicativa per BIODOM+", 18, "400", 0.9, 320],
++      ["Laboratorio di Sintesi · Politecnico di Milano", 17, "400", 0.85, 372],
++      ["Phaser · three.js · Arduino UNO R4 WiFi", 16, "400", 0.7, 402],
++      ["Claudia · Federico · Anouk · Serena · Francesca · Marta", 14, "400", 0.75, 476],
++      ["Grazie per aver giocato", 19, "700", 1, 506]
+     ];
+     lines.forEach(([s2, size, weight, a, y]) => this.page.add(txt(this, X0, y, s2, { size, weight, origin: [0, 0.5] }).setAlpha(a)));
+-    this.page.add(this.add.rectangle(X0, 332, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
+-    this.page.add(this.add.rectangle(X0, 516, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
++    this.page.add(this.add.rectangle(X0, 444, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
+   }
+ 
+   drawCrew({ g, x, y, cw, label }) {
+-- 
+2.43.0
+

@@ -1,4 +1,4 @@
-import { FONT } from "./hud.js";
+import { FONT, softPanel } from "./hud.js";
 
 // HUD della strada nello stile della presentazione biodom+: etichette verde bosco con il filo lime
 // e l'ombra salvia, pillola lime col nome del luogo, corallo quando si attraversa un incrocio
@@ -74,15 +74,11 @@ export function placePill(scene) {
     show(name, ms = 3400, caution = /rallenta/i.test(name)) {
       if (muted || shown === name) return;
       shown = name;
-      tx.setText(name).setFontSize(caution ? 19 : 26);
-      const w = tx.width + 48;
+      // stesso linguaggio dei banner delle task: vetro scuro arrotondato, alone leggero, testo minerale
+      tx.setText(name).setFontSize(caution ? 18 : 22).setColor("#f7f0ed");
+      const w = tx.width + 64;
       g.clear();
-      g.fillStyle(INK25, 1);
-      g.fillRect(640 - w / 2 + 5, 80 + 5, w, 52);
-      g.fillStyle(caution ? MAGENTA : YELLOW, 1);
-      g.fillRect(640 - w / 2, 80, w, 52);
-      g.lineStyle(3, INK25, 1);
-      g.strokeRect(640 - w / 2, 80, w, 52);
+      softPanel(g, 640 - w / 2, 80, w, 52, { r: 26, accent: caution ? 0x7d98ad : null });
       scene.tweens.killTweensOf(c);
       scene.tweens.add({ targets: c, alpha: 1, duration: 350 });
       timer?.remove?.();

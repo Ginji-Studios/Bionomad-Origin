@@ -1,0 +1,32 @@
+From f959840918adb65014653a62d8556ae1a2112752 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 14:27:53 +0000
+Subject: [PATCH] Niente alone attorno allo zaino
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/world/street3d.js | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 8001fe8..cc1df30 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1777,11 +1777,8 @@ const hero = withLines(() => withBlue(makeHero)); hero.root.scale.setScalar(1.12
+   const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+   pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.03, 0.1); pool.renderOrder = 1; hero.root.add(pool);
+   hero.halo = halo; hero.pool = pool;
+-  // la luce della teca: un bagliore caldo sullo zaino, l'unica sorgente viva nello smog. Segue il
+-  // verso del personaggio (figlio di flip); pulsa piano come un respiro
+-  const packGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.35), new THREE.MeshBasicMaterial({ map: halo.material.map, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+-  packGlow.position.set(-0.3, 1.62, 0.05); packGlow.renderOrder = 2; hero.flip.add(packGlow);
+-  hero.packGlow = packGlow;
++  // niente alone attorno allo zaino (richiesta di Sere): la teca è accesa da sola
++  hero.packGlow = null;
+ }
+ 
+ 
+-- 
+2.43.0
+

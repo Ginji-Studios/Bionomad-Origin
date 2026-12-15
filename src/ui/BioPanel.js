@@ -8,9 +8,10 @@ import Phaser from "../phaser.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Sfx } from "../systems/Sfx.js";
-import { BRAND, C, FONT, HEX, txt, VIEW, Y_ACCENT } from "./hud.js";
+import { BRAND, C, FONT, HEX, softPanel, txt, VIEW, Y_ACCENT } from "./hud.js";
 import { grain } from "../world/city.js";
 import { addHiRes } from "../art/hires.js";
+import { o2Bubbles } from "./o2fx.js";
 
 const X0 = 400;
 const Y0 = 120;
@@ -20,7 +21,7 @@ const H = 470;
 // tasti dei controlli simulati: validi in tutte le scene di gioco
 export function bioKeys(scene) {
   const kb = scene.input.keyboard;
-  const keys = kb.addKeys("W,S,UP,DOWN,R,V,L,K");
+  const keys = kb.addKeys("W,S,UP,DOWN,R,V,L,K,A,D,LEFT,RIGHT");
   const taskGoal = () => (scene.bio?.open ? scene.bio.step?.goal : null);
   // rotellina: un passo fine alla volta sulla manopola della task aperta
   scene.input.on("wheel", (_p, _o, _dx, dy) => {
@@ -28,8 +29,11 @@ export function bioKeys(scene) {
     if (g === "light" || g === "temp") Bionomad.nudge(g === "light" ? "lightKnob" : "knob", dy < 0 ? 1 : -1);
   });
   return (delta) => {
-    const up = keys.W.isDown || keys.UP.isDown;
-    const down = keys.S.isDown || keys.DOWN.isDown;
+    // durante una task con manopola anche ← → (e A/D) la girano: ← meno / più freddo, → più / più caldo,
+    // come le frecce ◀ ▶ disegnate nel banner
+    const knobTask = taskGoal() === "light" || taskGoal() === "temp";
+    const up = keys.W.isDown || keys.UP.isDown || (knobTask && (keys.RIGHT.isDown || keys.D.isDown));
+    const down = keys.S.isDown || keys.DOWN.isDown || (knobTask && (keys.LEFT.isDown || keys.A.isDown));
     // W/S girano la manopola della task aperta (luce o temperatura); L/K sempre quella della luce
     const lightTask = taskGoal() === "light";
     const lUp = keys.L.isDown || (lightTask && up);
@@ -359,6 +363,20 @@ function mixC(a, b, k) {
   return (m(16) << 16) | (m(8) << 8) | m(0);
 }
 
+// barra sottile arrotondata (h 8, r 4) riempita di mineral white con un alone leggero
+function softBar(g, x, y, w, k, alpha = 1) {
+  g.fillStyle(0xf7f0ed, 0.12);
+  g.fillRoundedRect(x, y, w, 8, 4);
+  const fw = Math.max(0, Math.min(1, k)) * w;
+  if (fw < 1) return;
+  for (let i = 3; i >= 1; i--) {
+    g.fillStyle(0xf7f0ed, 0.08 * alpha);
+    g.fillRoundedRect(x - i * 2, y - i * 2, fw + i * 4, 8 + i * 4, 4 + i * 2);
+  }
+  g.fillStyle(0xf7f0ed, alpha);
+  g.fillRoundedRect(x, y, Math.max(8, fw), 8, 4);
+}
+
 // tempo per intervenire, se il passo non lo dice (ms)
 const TASK_MS = { light: 12000, temp: 20000, water: 10000, air: 10000 };
 const GOAL_NAME = { light: "MANOPOLA LUCE", temp: "MANOPOLA TEMP", water: "TASTO ACQUA", air: "TASTO ARIA" };
@@ -431,7 +449,8 @@ export class BioPanel {
     this.prev = { light: s.light, knob: s.knob };
     // manopola vera (potenziometro): resta dov'era, quindi la task conta solo dopo averla girata
     this.knob0 = { light: s.lightLvl ?? 0, temp: s.knob };
-    this.turned = { light: PlantSensors.simulated("LK"), temp: PlantSensors.simulated("TK") };
+    // la task conta solo se la manopola viene girata davvero (anche dalla tastiera / dallo schermo)
+    this.turned = { light: false, temp: false };
     // quick time event dei pulsanti: si conta da qui quante volte vengono premuti
     this.presses0 = { irr: Bionomad.pulse.irrPresses, air: Bionomad.pulse.airPresses };
     // timer per TUTTE le task ("intervieni prima che sia troppo tardi")
@@ -594,7 +613,7 @@ export class BioPanel {
     const turn = this._knobPrev != null && Math.abs(lv - this._knobPrev) > 0.0015;
     this._turnT = turn ? 250 : Math.max(0, (this._turnT ?? 0) - 16);
     this._knobPrev = lv;
-    return { water: s.water, air: s.air, light: s.lightLvl ?? 0, temp: s.knob, tempC: s.temp, tempOk: Bionomad.tempOk(), venting: s.venting, irrigating: s.irrigating, tap, hold: goal === "air" && s.venting, turn: this._turnT > 0 };
+    return { water: s.water, air: s.air, light: s.lightLvl ?? 0, temp: s.knob, tempC: s.temp, tempOk: Bionomad.tempOk(), venting: s.venting, irrigating: s.irrigating, tap, hold: goal === "air" && s.venting, turn: this._turnT > 0, progress: this.shownProg ?? 0, result: this.outro ? (this.outro.ok ? "ok" : "fail") : null };
   }
 
   // Zaino aperto (flow definitivo, ispirazione Cooking Mama): la via 3D si avvicina allo zaino
@@ -613,105 +632,78 @@ export class BioPanel {
     this.c = c;
     this.c3 = true;
     const text = (x, y, str, size, color, o = {}) => scene.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, wordWrap: o.wrap ? { width: o.wrap } : undefined, lineSpacing: 4, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
-    // pannello in alto (il personaggio con lo zaino resta al centro, sotto)
-    const X = 24, W = VIEW.w - 48, Y = 16, H = 330;
+    // banner in alto, compatto (il personaggio con lo zaino resta al centro, sotto):
+    // a sinistra l'interno del BIONOMAD con i 4 comandi (quello da usare grande e acceso, con
+    // l'anello che si riempie man mano che la cura riesce), a destra UNA istruzione grande,
+    // una riga di aiuto e la barra del valore; in fondo il timer.
+    const X = 170, W = VIEW.w - 340, Y = 16, H = 214;
     this.p3 = { X, W, Y, H };
     const g = scene.add.graphics();
-    g.fillStyle(this.emergency ? T.night : T.teal, 0.82);
-    g.fillRect(X, Y, W, H);
-    g.lineStyle(1, T.lime, 0.6);
-    g.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
+    softPanel(g, X, Y, W, H, { fill: this.emergency ? T.night : T.teal, r: 20, alpha: 0.88 });
     c.add(g);
 
-    // ---- timer in testa al pannello
-    this.timerT3 = text(X + 24, Y + 26, "INTERVIENI PRIMA CHE SIA TROPPO TARDI!", 17, "#7D98AD", { mono: true });
-    this.secT3 = text(X + W - 24, Y + 26, "", 22, "#F7F0ED", { mono: true, ox: 1 });
-    this.timer3 = scene.add.graphics();
-    c.add([this.timer3, this.timerT3, this.secT3]);
-
-    // ---- interno dello zaino: i quattro comandi, quello attivo evidenziato
-    const LBL = { light: "LUCE", temp: "TEMP", water: "ACQUA", air: "ARIA" };
-    const KIND = { light: "manopola", temp: "manopola", water: "tasto", air: "tasto" };
-    const BX = X + 24, BY = Y + 58, BW = 452, BH = H - 76;
+    // ---- interno dello zaino: i quattro comandi
+    const LBL = { light: "LUCE", temp: "TEMPERATURA", water: "ACQUA", air: "ARIA" };
+    const SX = X + 22, SY = Y + 20, SW = 300, SH = 132;
     const box = scene.add.graphics();
-    box.fillStyle(T.night, 1);
-    box.fillRoundedRect(BX, BY, BW, BH, 22);
-    box.lineStyle(1, T.lime, 0.6);
-    box.strokeRoundedRect(BX, BY, BW, BH, 22);
-    // vetro con la pianta, al centro dello zaino
-    box.fillStyle(T.slate, 0.25);
-    box.fillRoundedRect(BX + 16, BY + 14, BW - 32, 30, 10);
+    box.fillStyle(T.night, 0.55);
+    box.fillRoundedRect(SX, SY, SW, SH, 12);
+    box.lineStyle(1, T.lime, 0.15);
+    box.strokeRoundedRect(SX + 0.5, SY + 0.5, SW - 1, SH - 1, 12);
     c.add(box);
-    c.add(text(BX + BW / 2, BY + 29, "INTERNO DEL BIONOMAD", 14, "#F7F0ED", { mono: true, ox: 0.5 }));
     const order = ["light", "temp", "water", "air"];
-    const tw = (BW - 32 - 3 * 10) / 4, th = BH - 70;
     this.slot3 = null;
     order.forEach((id, i) => {
-      const x = BX + 16 + i * (tw + 10), y = BY + 54;
       const on = id === goal;
+      const cx = SX + 40 + i * 73, cy = SY + 56;
       const q = scene.add.graphics();
-      q.fillStyle(on ? T.accent : T.teal, on ? 1 : 0.6);
-      q.fillRoundedRect(x, y, tw, th, 14);
-      // comando: manopola (cerchio con tacca) o tasto (cerchio pieno), con il suo simbolo
-      const cx = x + tw / 2, cy = y + th / 2 - 12;
-      q.fillStyle(on ? T.night : T.night, on ? 1 : 0.5);
-      q.fillCircle(cx, cy, 30);
-      glyph(q, id, cx, cy, on ? T.lime : T.slate, 1.5);
-      const lab = text(cx, y + th - 34, LBL[id], 16, on ? "#F7F0ED" : "#A5B5C2", { mono: true, ox: 0.5 });
-      const kind = text(cx, y + th - 16, KIND[id], 14, on ? "#F7F0ED" : "#A5B5C2", { bold: false, ox: 0.5 });
-      const slot = scene.add.container(0, 0, [q, lab, kind]);
-      if (!on) slot.setAlpha(0.55);
-      c.add(slot);
-      if (on) this.slot3 = { x, y, w: tw, h: th, cx, cy };
+      q.fillStyle(on ? T.accent : T.night, on ? 1 : 0.8);
+      q.fillCircle(cx, cy, on ? 32 : 22);
+      q.lineStyle(1, T.lime, on ? 0.5 : 0.15);
+      q.strokeCircle(cx, cy, on ? 32 : 22);
+      glyph(q, id, cx, cy, T.lime, on ? 1.6 : 1.1);
+      if (!on) q.setAlpha(0.45);
+      c.add(q);
+      if (on) this.slot3 = { cx, cy };
     });
-    // anello che pulsa attorno al comando da usare
+    c.add(text(this.slot3.cx, SY + SH - 22, LBL[goal] ?? "", 15, "#F7F0ED", { mono: true, ox: 0.5 }));
+    // anello che pulsa e si riempie attorno al comando da usare
     this.ring3 = scene.add.graphics();
     c.add(this.ring3);
 
-    // ---- istruzione grande, perché, regola
-    const IX = BX + BW + 28, IW = X + W - 24 - IX;
+    // ---- istruzione grande + una riga di aiuto
+    const IX = SX + SW + 26, IW = X + W - 24 - IX;
     const hot = goal === "temp" && (this.step.out ?? Bionomad.state.out ?? 20) > IDEAL.tMax;
     const TITLE = {
       water: "Premi ACQUA una volta",
       air: "Tieni premuto ARIA",
       light: "Gira la manopola LUCE",
-      temp: hot ? "Gira TEMP verso il freddo" : "Gira TEMP verso il caldo"
+      temp: hot ? "◀  Gira TEMP verso il freddo" : "Gira TEMP verso il caldo  ▶"
     };
     const RULE = {
-      water: "Una pressione basta: con due la terra si allaga.",
-      air: "Tieni premuto finché la barra non è piena.",
-      light: "Porta l'indicatore nella fascia chiara e tienilo lì.",
-      temp: `Porta lo zaino tra ${IDEAL.tMin} e ${IDEAL.tMax} °C e tienilo lì.`
+      water: "Una volta sola, o la terra si allaga",
+      air: "Finché la barra non è piena",
+      light: "Porta il cursore nella zona chiara",
+      temp: `Porta lo zaino tra ${IDEAL.tMin} e ${IDEAL.tMax} °C`
     };
-    c.add(text(IX, BY + 10, `${this.emergency ? "EMERGENZA" : "TASK"} · ${LBL[goal] ?? ""}`, 15, "#7D98AD", { mono: true }));
-    this.title3 = text(IX, BY + 48, TITLE[goal] ?? "", 34, "#F7F0ED");
+    this.title3 = text(IX, Y + 52, TITLE[goal] ?? "", 34, "#F7F0ED");
     if (this.title3.width > IW) this.title3.setScale(IW / this.title3.width);
     c.add(this.title3);
-    const why = (this.step.hint ?? "").trim();
-    c.add(text(IX, BY + 76, [why, RULE[goal]].filter(Boolean).join(" "), 18, "#F7F0ED", { bold: false, wrap: IW, oy: 0 }));
-    // barra del valore (fascia buona in lime) + etichetta
+    c.add(text(IX, Y + 92, RULE[goal] ?? "", 20, "rgba(247,240,237,0.7)", { bold: false }));
+    // barra del valore (zona giusta più chiara); a destra il comando a schermo (senza la pianta collegata)
+    const zw = 150, zh = 40, zx = X + W - 24 - zw, zy = Y + 116;
     this.gauge3 = scene.add.graphics();
-    this.gaugeT3 = text(IX, 0, "", 16, "#F7F0ED", { mono: true });
-    this.g3 = { x: IX, y: BY + 146, w: IW };
-    c.add([this.gauge3, this.gaugeT3]);
-
-    // ---- comandi alternativi: tastiera e schermo (quando la pianta non è collegata)
-    const KEYS = {
-      water: "TASTIERA  R una volta",
-      air: "TASTIERA  tieni premuto V",
-      light: "TASTIERA  L più luce · K meno",
-      temp: hot ? "TASTIERA  S più freddo · W caldo" : "TASTIERA  W più caldo · S freddo"
-    };
-    const TAP = { water: "TOCCA QUI", air: "TIENI IL DITO QUI", light: "◀ MENO   ·   PIÙ ▶", temp: "◀ FREDDO   ·   CALDO ▶" };
-    const ky = Y + H - 44;
-    c.add(text(IX, ky + 18, KEYS[goal] ?? "", 16, "#F7F0ED", { mono: true }));
-    const zw = 250, zx = X + W - 24 - zw, zh = 40;
+    this.g3 = { x: IX, y: zy + 13, w: zx - 24 - IX };
+    c.add(this.gauge3);
+    const TAP = { water: "TOCCA", air: "TIENI QUI", light: "◀    ▶", temp: "◀    ▶" };
     const zg = scene.add.graphics();
-    zg.lineStyle(1, T.lime, 0.6);
-    zg.strokeRoundedRect(zx, ky, zw, zh, 10);
+    zg.fillStyle(T.night, 0.55);
+    zg.fillRoundedRect(zx, zy, zw, zh, 12);
+    zg.lineStyle(1, T.lime, 0.15);
+    zg.strokeRoundedRect(zx + 0.5, zy + 0.5, zw - 1, zh - 1, 12);
     c.add(zg);
-    c.add(text(zx + zw / 2, ky + zh / 2, TAP[goal] ?? "", 16, "#F7F0ED", { mono: true, ox: 0.5 }));
-    const z = scene.add.zone(zx, ky, zw, zh).setOrigin(0).setInteractive({ useHandCursor: true }).setScrollFactor(0);
+    c.add(text(zx + zw / 2, zy + zh / 2, TAP[goal] ?? "", 18, "#F7F0ED", { mono: true, ox: 0.5 }));
+    const z = scene.add.zone(zx, zy, zw, zh).setOrigin(0).setInteractive({ useHandCursor: true }).setScrollFactor(0);
     c.add(z);
     z.on("pointerdown", (p) => {
       if (goal === "water") scene._simIrr = true;
@@ -728,6 +720,13 @@ export class BioPanel {
     z.on("pointerup", up);
     z.on("pointerout", up);
 
+    // ---- timer in fondo al banner
+    this.timerT3 = text(X + 24, Y + H - 40, "Intervieni prima che sia troppo tardi!", 15, "rgba(247,240,237,0.7)", { bold: false });
+    this.secT3 = text(X + W - 24, Y + H - 40, "", 20, "#F7F0ED", { mono: true, ox: 1 });
+    this.timer3 = scene.add.graphics();
+    this.tm3 = { x: X + 24, y: Y + H - 24, w: W - 48 };
+    c.add([this.timer3, this.timerT3, this.secT3]);
+
     // feedback finale (sopra tutto)
     this.fb3 = null;
     // entrata: il pannello scende dall'alto
@@ -737,7 +736,7 @@ export class BioPanel {
     this._irrSeen = null;
     this._knobPrev = null;
     scene.st.care(goal, this.careVals());
-    scene.st.viewTo({ care: true });
+    scene.st.viewTo({ care: true, near: 0.9, lookY: 0.45 });
     this.spotlight3(scene);
     this.outro = null;
     this.shownProg = 0;
@@ -761,22 +760,19 @@ export class BioPanel {
         scene.textures.addCanvas(key, cv);
       };
       mk("care_vignette", 2560, 1600, [[0, "rgba(17,27,36,0)"], [0.16, "rgba(17,27,36,0)"], [0.32, "rgba(17,27,36,0.55)"], [0.6, "rgba(17,27,36,0.82)"], [1, "rgba(17,27,36,0.9)"]]);
-      mk("care_glow", 512, 512, [[0, "rgba(247,240,237,0.55)"], [0.35, "rgba(205,220,230,0.25)"], [1, "rgba(125,152,173,0)"]]);
     }
     const at = this.packAt3();
     const vig = scene.add.image(at.x, at.y, "care_vignette").setScrollFactor(0).setDepth(4640).setAlpha(0);
-    const glow = scene.add.image(at.x, at.y, "care_glow").setScrollFactor(0).setDepth(4645).setBlendMode("ADD").setAlpha(0).setScale(0.9);
-    this.spot3 = [vig, glow];
+    this.spot3 = [vig];
     scene.tweens.add({ targets: vig, alpha: 1, duration: 500 });
-    scene.tweens.add({ targets: glow, alpha: 1, duration: 600 });
-    scene.tweens.add({ targets: glow, scale: 1.05, duration: 1400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    // niente alone sullo zaino (richiesta di Sere): solo la penombra attorno
   }
 
   // zaino sullo schermo (vista ravvicinata della cura): circa a metà schiena
   packAt3() {
     const sc = this.scene;
     if (sc.st?.project && sc.meters) {
-      const p = sc.st.project(sc.meters(), 1.35);
+      const p = sc.st.project(sc.meters(), 1.5);
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: Math.max(200, Math.min(VIEW.w - 200, p.x * VIEW.w)), y: Math.max(380, Math.min(VIEW.h - 120, p.y * VIEW.h)) };
     }
     return { x: VIEW.w / 2, y: 560 };
@@ -794,8 +790,6 @@ export class BioPanel {
         o.x += (at.x - o.x) * 0.15;
         o.y += (at.y - o.y) * 0.15;
       });
-      // a cura riuscita la luce si fa più piena
-      if (this.outro?.ok) this.spot3[1].setAlpha(Math.min(1.6, this.spot3[1].alpha + 0.02));
     }
     const g = this.gauge3;
     if (!g) return;
@@ -806,47 +800,48 @@ export class BioPanel {
     else if (goal === "air") [v, lo, hi, label] = [s.air, IDEAL.aMin, 1, `ARIA ${Math.round(s.air * 100)}%`];
     else if (goal === "light") [v, lo, hi, label] = [s.lightLvl ?? 0, IDEAL.lMin, IDEAL.lMax, `LUCE ${Math.round((s.lightLvl ?? 0) * 100)}%`];
     else if (goal === "temp") [v, lo, hi, label] = [(s.temp + 10) / 50, (IDEAL.tMin + 10) / 50, (IDEAL.tMax + 10) / 50, `ZAINO ${s.temp.toFixed(1)} °C · FUORI ${s.out} °C`];
-    g.fillStyle(0x2b5d82, 1);
-    g.fillRect(X, Y, W, 14);
-    g.fillStyle(0x7d98ad, 1);
-    g.fillRect(X + lo * W, Y - 4, (hi - lo) * W, 22);
+    // valore: binario sottile, fascia giusta più chiara, cursore tondo con alone
+    g.fillStyle(0xf7f0ed, 0.12);
+    g.fillRoundedRect(X, Y + 3, W, 8, 4);
+    g.fillStyle(0xf7f0ed, 0.32);
+    g.fillRoundedRect(X + lo * W, Y + 3, (hi - lo) * W, 8, 4);
+    const mx = X + Math.max(0, Math.min(1, v)) * W;
+    for (let k = 3; k >= 1; k--) {
+      g.fillStyle(0xf7f0ed, 0.08);
+      g.fillCircle(mx, Y + 7, 8 + k * 4);
+    }
     g.fillStyle(0xf7f0ed, 1);
-    g.fillRect(X + Math.max(0, Math.min(1, v)) * W - 4, Y - 10, 8, 34);
-    // avanzamento della cura
-    g.fillStyle(0x111b24, 1);
-    g.fillRect(X, Y + 30, W, 8);
-    g.fillStyle(0xf7f0ed, 1);
-    g.fillRect(X, Y + 30, W * progress, 8);
-    this.gaugeT3.setPosition(X, Y + 54).setText(`${label}   ·   CURA ${Math.round(progress * 100)}%`);
+    g.fillCircle(mx, Y + 7, 8);
+    void label;
 
-    // anello che pulsa sul comando da usare
+    // anello che pulsa sul comando da usare e si riempie con la cura
     const r = this.ring3;
     const sl = this.slot3;
     if (r && sl) {
       r.clear();
       const k = 0.5 + 0.5 * Math.sin(this.t / 160);
-      r.lineStyle(3, 0xf7f0ed, 0.4 + 0.5 * k);
-      r.strokeCircle(sl.cx, sl.cy, 36 + 6 * k);
-      r.lineStyle(1, 0xf7f0ed, 0.8);
-      r.strokeRoundedRect(sl.x - 4, sl.y - 4, sl.w + 8, sl.h + 8, 16);
+      r.lineStyle(2, 0xf7f0ed, 0.25 + 0.35 * k);
+      r.strokeCircle(sl.cx, sl.cy, 40 + 4 * k);
+      if (progress > 0) {
+        r.lineStyle(5, 0xf7f0ed, 1);
+        r.beginPath();
+        r.arc(sl.cx, sl.cy, 40, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress), false);
+        r.strokePath();
+      }
     }
 
     // timer: barra che si accorcia, diventa corallo e lampeggia negli ultimi secondi
     const tg = this.timer3;
     if (tg && this.qte) {
-      const { X: PX0, W: PW, Y: PY } = this.p3;
       const left = Math.max(0, 1 - this.elapsed / this.qte);
       const secs = Math.max(0, Math.ceil((this.qte - this.elapsed) / 1000));
       const urgent = left < 0.3;
       tg.clear();
-      const bx = PX0 + 430, bw = PW - 430 - 90;
-      tg.fillStyle(0x111b24, 1);
-      tg.fillRect(bx, PY + 20, bw, 12);
-      tg.fillStyle(urgent ? 0x547a97 : 0xf7f0ed, urgent && Math.floor(this.t / 200) % 2 ? 0.55 : 1);
-      tg.fillRect(bx, PY + 20, bw * (this.outro ? this.shownLeft ?? left : left), 12);
+      const { x: bx, y: by, w: bw } = this.tm3;
+      softBar(tg, bx, by, bw, this.outro ? this.shownLeft ?? left : left, urgent && Math.floor(this.t / 200) % 2 ? 0.45 : 1);
       if (!this.outro) {
         this.shownLeft = left;
-        this.secT3.setText(`${secs}s`).setColor(urgent ? "#7D98AD" : "#F7F0ED");
+        this.secT3.setText(`${secs}s`).setColor(urgent ? "rgba(247,240,237,0.6)" : "#F7F0ED");
         if (urgent && secs !== this._tick) {
           this._tick = secs;
           Sfx.heads?.();
@@ -860,21 +855,21 @@ export class BioPanel {
     const scene = this.scene;
     const ok = Boolean(res.done);
     this.outro = { t: 0, ok, res };
-    this.sparks = [];
-    if (ok) Sfx.cure?.();
-    else Sfx.negligence?.();
+    if (ok) {
+      Sfx.cure?.();
+      // bolle di ossigeno che escono dallo zaino-teca
+      const at = this.packAt3();
+      o2Bubbles(scene, at.x, at.y - 30, { n: 10, depth: 4790, spread: 70, rise: 240 });
+    } else Sfx.negligence?.();
     const T = { teal: 0x1c2b39, night: 0x111b24, lime: 0xf7f0ed, coral: 0x7d98ad, accent: 0x2b5d82 };
-    const fb = scene.add.container(VIEW.w / 2, 690).setDepth(4800).setScrollFactor(0);
+    const fb = scene.add.container(VIEW.w / 2, 150).setDepth(4800).setScrollFactor(0);
     const head = ok ? "COMPLIMENTI!" : res.negligence === "flood" ? "TROPPA ACQUA!" : "NON CE L'HAI FATTA IN TEMPO";
     const sub = ok ? "Il tuo BIONOMAD respira di nuovo  ·  +O₂" : "La pianta ha sofferto  ·  −O₂";
-    const t1 = scene.add.text(0, -18, head, { fontFamily: FONT, fontSize: ok ? "72px" : "52px", fontStyle: "bold", color: ok ? "#F7F0ED" : "#7D98AD", resolution: 2 }).setOrigin(0.5);
+    const t1 = scene.add.text(0, -18, head, { fontFamily: FONT, fontSize: ok ? "72px" : "52px", fontStyle: "bold", color: ok ? "#F7F0ED" : "rgba(247,240,237,0.6)", resolution: 2 }).setOrigin(0.5);
     const t2 = scene.add.text(0, 44, sub, { fontFamily: FONT, fontSize: "22px", color: "#F7F0ED", resolution: 2 }).setOrigin(0.5);
     const w = Math.max(t1.width, t2.width) + 120;
     const bg = scene.add.graphics();
-    bg.fillStyle(ok ? T.teal : T.night, 0.88);
-    bg.fillRect(-w / 2, -90, w, 180);
-    bg.lineStyle(1, T.lime, 0.6);
-    bg.strokeRect(-w / 2 + 0.5, -89.5, w - 1, 179);
+    softPanel(bg, -w / 2, -90, w, 180, { fill: ok ? T.teal : T.night, r: 20, alpha: 0.88 });
     fb.add([bg, t1, t2]);
     if (ok) {
       // stelline attorno alla scritta
@@ -892,7 +887,10 @@ export class BioPanel {
     scene.tweens.add({ targets: fb, scale: 1, alpha: 1, duration: 280, ease: "Back.easeOut" });
     if (!ok) scene.tweens.add({ targets: fb, x: VIEW.w / 2 + 8, duration: 60, yoyo: true, repeat: 3, delay: 280 });
     this.fb3 = fb;
-    scene.tweens.add({ targets: [this.c, fb, ...(this.spot3 ?? [])], alpha: 0, duration: 320, delay: 1400, ease: "Sine.easeIn" });
+    // il banner della task sparisce subito: resta solo l'esito (e la luce sullo zaino)
+    scene.tweens.killTweensOf(this.c);
+    scene.tweens.add({ targets: this.c, alpha: 0, y: -40, duration: 200, ease: "Sine.easeIn" });
+    scene.tweens.add({ targets: [fb, ...(this.spot3 ?? [])], alpha: 0, duration: 320, delay: 1400, ease: "Sine.easeIn" });
   }
 
   close() {
@@ -931,8 +929,6 @@ export class BioPanel {
       if (this.c3) this.animate3d(delta, o.ok ? 1 : this.shownProg);
       else {
         this.animate(delta, o.ok ? 1 : this.shownProg);
-        if (o.ok && Math.random() < delta / 30) this.sparks.push({ x: GLASS.x + 30 + Math.random() * (GLASS.w - 60), y: SOIL_Y - 40 - Math.random() * 200, a: 1 });
-        this.drawSparks(delta);
       }
       if (o.t > (this.c3 ? 1750 : 1000)) {
         const r = o.res;
@@ -958,7 +954,10 @@ export class BioPanel {
       progress = Math.min(1, this.ok / (step.holdMs ?? 1000));
       if (this.elapsed > this.qte && progress < 1) res = { failed: true, negligence: "dark" };
     } else if (step.goal === "temp") {
-      if (Bionomad.tempOk() && this.turned.temp) this.ok += delta;
+      // qui la fascia è quella vera (17-25 °C), senza il grado di tolleranza: con 26 °C in casa
+      // la task si chiuderebbe da sola
+      const inRange = s.temp >= IDEAL.tMin && s.temp <= IDEAL.tMax;
+      if (inRange && this.turned.temp) this.ok += delta;
       else this.ok = Math.max(0, this.ok - delta * 0.25);
       progress = Math.min(1, this.ok / (step.holdMs ?? 3000));
       if (this.elapsed > this.qte && progress < 1) res = { failed: true, negligence: "late" };
@@ -1002,8 +1001,11 @@ export class BioPanel {
     const scene = this.scene;
     const ok = Boolean(res.done);
     this.outro = { t: 0, ok, res };
-    this.sparks = [];
-    if (ok) Sfx.cure?.();
+    if (ok) {
+      Sfx.cure?.();
+      // bolle di ossigeno che salgono dalle piante quando la cura riesce
+      o2Bubbles(scene, PX, SOIL_Y - 60, { n: 12, depth: 1450, spread: GLASS.w - 120, rise: 260 });
+    }
     const pill = scene.add.container(PX, GLASS.y + 150);
     const g = scene.add.graphics();
     const label = ok ? "FATTO  ·  +O₂" : res.negligence === "dark" ? "TROPPO TARDI" : "TEMPO SCADUTO";
@@ -1033,20 +1035,6 @@ export class BioPanel {
     // la mano si ritira, poi il pannello sfuma via
     if (this.hand) scene.tweens.add({ targets: this.hand, x: this.hand.x + 220, y: this.hand.y + 300, duration: 420, delay: 250, ease: "Cubic.easeIn" });
     scene.tweens.add({ targets: this.c, alpha: 0, duration: 320, delay: 650, ease: "Sine.easeIn" });
-  }
-
-  // bollicine di ossigeno che salgono dalle piante quando la cura riesce
-  drawSparks(delta) {
-    const F = this.fx;
-    this.sparks = (this.sparks ?? []).filter((p) => {
-      p.y -= delta * 0.09;
-      p.a -= delta / 900;
-      F.fillStyle(0xffffff, Math.max(0, p.a));
-      F.fillCircle(p.x, p.y, 4);
-      F.lineStyle(1.5, BRAND.teal4, Math.max(0, p.a));
-      F.strokeCircle(p.x, p.y, 4);
-      return p.a > 0;
-    });
   }
 
   // manica del cappotto dalla spalla al polso, sempre attaccata alla mano (anche mentre entra)

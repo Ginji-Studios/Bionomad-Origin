@@ -1,0 +1,112 @@
+diff --git a/src/scenes/MenuScene.js b/src/scenes/MenuScene.js
+index 4102dae..4c81b46 100644
+--- a/src/scenes/MenuScene.js
++++ b/src/scenes/MenuScene.js
+@@ -158,13 +158,7 @@ export class MenuScene extends Phaser.Scene {
+       const z = this.add.zone(110, y - 24, 520, 48).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(23);
+       const draw = (on) => {
+         g.clear();
+-        if (on) {
+-          // un filo di luce a sinistra della voce attiva
+-          g.fillStyle(0xf7f0ed, 0.12);
+-          g.fillCircle(112, y, 11);
+-          g.fillStyle(0xf7f0ed, 0.95);
+-          g.fillCircle(112, y, 3.5);
+-        }
++        // nessun segno accanto alla voce attiva: si accende solo il testo
+         // voci spente: lo stesso bianco minerale ma velato, mai azzurro (si legge meglio sul buio)
+         t.setColor("#F7F0ED");
+         t.setAlpha(on ? 1 : 0.42);
+diff --git a/src/scenes/SetupScene.js b/src/scenes/SetupScene.js
+index 843e407..d303fea 100644
+--- a/src/scenes/SetupScene.js
++++ b/src/scenes/SetupScene.js
+@@ -1,5 +1,5 @@
+ import { addHiRes } from "../art/hires.js";
+-import { smogSky } from "../art/menuArt.js";
++import { smogSky, smogBand, menuBackdrop as homeArt } from "../art/menuArt.js";
+ import Phaser from "../phaser.js";
+ import { PlantSensors } from "../input/PlantSensors.js";
+ import { Sfx, setAmbient } from "../systems/Sfx.js";
+@@ -181,6 +181,13 @@ export class SetupScene extends Phaser.Scene {
+     fadeIn(this, 300);
+     setAmbient(null);
+     this.add.image(0, 0, smogBg(this)).setOrigin(0);
++    // smog che scorre piano, come nel menu
++    this.smog = [["setup_smog_a", 180, 220, 6, 0.22, 21, "#A5B5C2"], ["setup_smog_b", 470, 200, 11, 0.2, 27, "#7D98AD"]].map(([key, y, h, speed, a, seed, col]) => {
++      if (!this.textures.exists(key)) { const c = smogBand(1280, h, seed, col, 0.5); c._noFilm = true; this.textures.addCanvas(key, c); }
++      const ts = this.add.tileSprite(0, y, 1280, h, key).setOrigin(0).setAlpha(a);
++      ts.tileScaleX = ts.tileScaleY = 4; ts.speed = speed; return ts;
++    });
++    this.events.on("update", (t, d) => { for (const ts of this.smog) ts.tilePositionX += (ts.speed * d) / 4000; });
+ 
+     this.city = this.registry.get("origin") ?? "milano";
+     this.op = "a";
+@@ -422,23 +429,11 @@ function smogBg(scene) {
+   const glow = g.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.55);
+   glow.addColorStop(0, "rgba(165,181,194,0.45)"); glow.addColorStop(1, "rgba(165,181,194,0)");
+   g.fillStyle = glow; g.fillRect(0, 0, W, H);
+-  // sagome della città in tre file, sempre più scure verso lo spettatore
+-  ["reykjavik", "milano", "delhi"].forEach((id, i) => {
+-    const sk = buildSkyline(id, { viewW: W, viewH: H });
+-    const t = document.createElement("canvas"); t.width = W; t.height = H;
+-    const q = t.getContext("2d");
+-    sk.layers.forEach(({ canvas }) => {
+-      const a = canvas.getContext("2d").getImageData(0, 0, canvas.width, 4).data; let op = 0;
+-      for (let j = 3; j < a.length; j += 4) op += a[j] > 200 ? 1 : 0;
+-      if (op < a.length / 4 * 0.6) q.drawImage(canvas, -i * 260, 40 + i * 30);
+-    });
+-    q.globalCompositeOperation = "source-in";
+-    q.fillStyle = ["#3a4c5c", "#24323f", "#111B24"][i]; q.fillRect(0, 0, W, H);
+-    g.globalAlpha = [0.5, 0.75, 0.95][i]; g.drawImage(t, 0, 0); g.globalAlpha = 1;
+-    const fog = g.createLinearGradient(0, H * 0.5, 0, H);
+-    fog.addColorStop(0, "rgba(125,152,173,0)"); fog.addColorStop(1, "rgba(125,152,173,0.18)");
+-    g.fillStyle = fog; g.fillRect(0, 0, W, H);
+-  });
++  // stesso paesaggio di nebbia del menu (niente file di sagome): sfocato e più scuro, fa da quinta alle card
++  if (!scene.textures.exists("home_art")) scene.textures.addCanvas("home_art", homeArt(scene));
++  const art = scene.textures.get("home_art").getSourceImage();
++  g.save(); g.filter = "blur(10px)"; g.globalAlpha = 0.7; g.drawImage(art, -40, -30, W + 80, H + 60); g.restore();
++  g.fillStyle = "rgba(13,21,29,0.45)"; g.fillRect(0, 0, W, H);
+   const v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
+   v.addColorStop(0, "rgba(13,21,29,0)"); v.addColorStop(1, "rgba(13,21,29,0.75)");
+   g.fillStyle = v; g.fillRect(0, 0, W, H);
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 8abbbfa..c1d4dcb 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1490,8 +1490,14 @@ leaves.forEach((list, k) => instanced(new THREE.PlaneGeometry(1, 1), leafMats[k]
+ function makeMarker() {
+   const g = new THREE.Group();
+   const ink = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.92, 32), flat(INK)); ink.rotation.x = -Math.PI / 2; ink.position.y = 0.04; g.add(ink);
+-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 32), flat(Y)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+-  const arrow = pmesh(g, new THREE.ConeGeometry(0.32, 0.68, 4), Y, 0, 2.9, 0, 0.04); arrow.rotation.x = Math.PI;
++  // cerchio d'arrivo acceso: anello bianco minerale (non passa dalla nebbia) e un alone morbido a terra
++  const lit = new THREE.MeshBasicMaterial({ color: '#f7f0ed', fog: false, side: THREE.DoubleSide });
++  const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 48), lit); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
++  const gc = document.createElement('canvas'); gc.width = gc.height = 128;
++  { const q = gc.getContext('2d'), gr = q.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(247,240,237,0.15)'); gr.addColorStop(0.62, 'rgba(247,240,237,0.75)'); gr.addColorStop(0.75, 'rgba(247,240,237,0.35)'); gr.addColorStop(1, 'rgba(247,240,237,0)'); q.fillStyle = gr; q.fillRect(0, 0, 128, 128); }
++  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
++  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; g.add(glow);
++  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.68, 4), lit); arrow.position.set(0, 2.9, 0); g.add(arrow); arrow.rotation.x = Math.PI;
+   g.userData = { ring: g, arrow }; return g;
+ }
+ const markers = withBlue(() => LEVEL.events.map(ev => { const m = makeMarker(); m.position.set(ev.x, 0, 0); scene.add(m); return m; }));
+@@ -1656,8 +1662,15 @@ function drawSide(g, ph, walking, amp = 1) {
+   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+   // (non attraversa più la teca, niente filo chiaro che sfarfalla)
+   if (!NOPACK) { g.strokeStyle = STYLE.navy; g.lineWidth = 0.045; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.12, hdy + 0.22); g.bezierCurveTo(hdx - 0.04, sy + 0.05, sx - 0.12, sy + 0.32, bx + bw * 0.98, by + bh * 0.8); g.stroke(); }
+-  // maschera: guscio scuro su naso e bocca, il filtro rotondo con un anello di luce (l'unico accento sul viso)
+-  D.shape(g, STYLE.navy, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.2, hdy - 0.01, hdx + 0.25, hdy + 0.1); g.quadraticCurveTo(hdx + 0.22, hdy + 0.2, hdx + 0.1, hdy + 0.19); g.quadraticCurveTo(hdx + 0.04, hdy + 0.12, hdx + 0.06, hdy + 0.02); });
++  // maschera del BIONOMAD: respiratore a muso che sporge dal viso, chiaro sulla sagoma scura così si
++  // riconosce subito. Bordo in ombra, lato in luce, tre prese d'aria e la cinghia sopra l'orecchio
++  const mask = () => { g.moveTo(hdx + 0.04, hdy - 0.005); g.quadraticCurveTo(hdx + 0.2, hdy - 0.05, hdx + 0.29, hdy + 0.07); g.quadraticCurveTo(hdx + 0.31, hdy + 0.17, hdx + 0.24, hdy + 0.22); g.quadraticCurveTo(hdx + 0.1, hdy + 0.25, hdx + 0.04, hdy + 0.17); g.quadraticCurveTo(hdx + 0.0, hdy + 0.08, hdx + 0.04, hdy - 0.005); };
++  D.shape(g, GLOW_DIM, 0, mask);
++  g.strokeStyle = STYLE.yellow; g.lineWidth = 0.018; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.09, hdy + 0.015); g.quadraticCurveTo(hdx + 0.21, hdy - 0.02, hdx + 0.27, hdy + 0.07); g.stroke();
++  D.shape(g, GLOW_HALF, 0, () => { g.moveTo(hdx + 0.04, hdy + 0.17); g.quadraticCurveTo(hdx + 0.12, hdy + 0.245, hdx + 0.24, hdy + 0.22); g.quadraticCurveTo(hdx + 0.14, hdy + 0.21, hdx + 0.07, hdy + 0.15); g.closePath(); });
++  for (let k = 0; k < 3; k++) D.line(g, hdx + 0.15 + k * 0.035, hdy + 0.1 + k * 0.012, hdx + 0.17 + k * 0.035, hdy + 0.19 - k * 0.008, 0.016, INK);
++  D.line(g, hdx + 0.05, hdy + 0.02, hdx - 0.14, hdy - 0.05, 0.03, GLOW_HALF);
++  D.line(g, hdx + 0.05, hdy + 0.16, hdx - 0.12, hdy + 0.12, 0.026, GLOW_HALF);
+   // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }

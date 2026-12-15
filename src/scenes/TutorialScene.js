@@ -4,6 +4,7 @@ import { setAmbient, Sfx } from "../systems/Sfx.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 import { bioKeys } from "../ui/BioPanel.js";
+import { o2Bubbles } from "../ui/o2fx.js";
 import { getStreet3D, mount3D } from "../world/street3d.js";
 
 // Tutorial giocato: sulla via 3D di Milano il personaggio fa davvero ogni gesto del gioco.
@@ -257,10 +258,7 @@ export class TutorialScene extends Phaser.Scene {
 
   bubbles() {
     const p = this.st.project(this.x, 1.5);
-    for (let k = 0; k < 10; k++) {
-      const b = this.add.circle(p.x * VIEW.w + (Math.random() - 0.5) * 60, p.y * VIEW.h, 4 + Math.random() * 5, C.lime).setDepth(1600).setAlpha(0.95);
-      this.tweens.add({ targets: b, y: b.y - 120 - Math.random() * 120, x: b.x + (Math.random() - 0.5) * 70, alpha: 0, duration: 1300 + Math.random() * 700, delay: k * 60, onComplete: () => b.destroy() });
-    }
+    o2Bubbles(this, p.x * VIEW.w, p.y * VIEW.h, { n: 11, depth: 1600, spread: 60, rise: 240 });
   }
 
   // barra di una manopola sotto lo zaino, con la fascia buona in lime

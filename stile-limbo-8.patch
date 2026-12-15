@@ -1,0 +1,316 @@
+From 351a38f8bc1148075676c9e2b0a03e57da52600c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 15 Dec 2026 13:54:56 +0000
+Subject: [PATCH] Crediti team: foto di gruppo in controluce a figura intera,
+ testi a destra
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CCf8Xj75XngxoarkK7nLvW
+---
+ src/art/creditsArt.js      | 210 +++++++++++++++++++++++++++++++++++++
+ src/scenes/CreditsScene.js |  60 +++++------
+ 2 files changed, 237 insertions(+), 33 deletions(-)
+
+diff --git a/src/art/creditsArt.js b/src/art/creditsArt.js
+index b4ec81e..1368bb4 100644
+--- a/src/art/creditsArt.js
++++ b/src/art/creditsArt.js
+@@ -373,3 +373,213 @@ export function teamBust(scene, i, w = 176, h = 186, { arch = false } = {}) {
+   addHiRes(scene, key, out, S);
+   return key;
+ }
++
++// ---------------------------------------------------------------- foto di gruppo del team
++// I sei del team a figura intera, in controluce come in Limbo: sagome scure con un filo di luce
++// sul bordo, in piedi su una collina nella nebbia, la luce dietro di loro. Riconoscibili dalla
++// forma (capelli lunghi, chignon, cappellino, barba, gonna, salopette), niente volti accesi.
++const GROUP = [
++  { x: 190, y: 706, s: 1.0, pose: 0.05 },
++  { x: 285, y: 690, s: 1.04, pose: 0.12 },
++  { x: 375, y: 710, s: 0.97, pose: 0.02 },
++  { x: 465, y: 692, s: 0.95, pose: 0.08 },
++  { x: 555, y: 708, s: 0.98, pose: 0.15 },
++  { x: 645, y: 692, s: 0.96, pose: 0.04 }
++];
++export const TEAM_GROUP_HEADS = GROUP.map((p) => ({ x: p.x, y: p.y - 300 * p.s - 28 }));
++
++function figure(X, look, x0, y0, s, tone, pose = 0) {
++  const U = 300 * s;
++  const px = (v) => x0 + v * U, py = (v) => y0 + v * U;
++  X.fillStyle = tone;
++  const path = (pts) => { X.beginPath(); pts.forEach(([a, b], i) => (i ? X.lineTo(px(a), py(b)) : X.moveTo(px(a), py(b)))); X.closePath(); X.fill(); };
++  const ell = (cx, cy, rx, ry, rot = 0) => { X.beginPath(); X.ellipse(px(cx), py(cy), rx * U, ry * U, rot, 0, 7); X.fill(); };
++  // gambe affusolate (coscia, ginocchio, caviglia) e scarpe basse
++  const leg = (sd) => {
++    const hx = sd * 0.04;
++    X.beginPath();
++    X.moveTo(px(hx - 0.042), py(-0.47));
++    X.quadraticCurveTo(px(hx - 0.04), py(-0.26), px(hx - 0.022), py(-0.03));
++    X.lineTo(px(hx + 0.016), py(-0.03));
++    X.quadraticCurveTo(px(hx + 0.03), py(-0.26), px(hx + 0.04), py(-0.47));
++    X.closePath();
++    X.fill();
++    ell(hx + sd * 0.006, -0.016, 0.036, 0.016);
++  };
++  leg(-1);
++  leg(1);
++  if (look.skirt) path([[-0.085, -0.48], [0.085, -0.48], [0.12, -0.27], [-0.12, -0.27]]);
++  // busto: spalle tonde, vita più stretta
++  const sw = look.jacket ? 0.112 : 0.1;
++  X.beginPath();
++  X.moveTo(px(-0.04), py(-0.835));
++  X.quadraticCurveTo(px(-sw - 0.012), py(-0.83), px(-sw), py(-0.76));
++  X.quadraticCurveTo(px(-sw + 0.02), py(-0.6), px(-0.088), py(-0.46));
++  X.lineTo(px(0.088), py(-0.46));
++  X.quadraticCurveTo(px(sw - 0.02), py(-0.6), px(sw), py(-0.76));
++  X.quadraticCurveTo(px(sw + 0.012), py(-0.83), px(0.04), py(-0.835));
++  X.closePath();
++  X.fill();
++  // braccia: spalla, gomito, polso; pose = quanto si allargano o si piegano
++  for (const sd of [-1, 1]) {
++    const a = 0.05 + (sd > 0 ? pose : pose * 0.5);
++    const sx = sd * (sw - 0.012), sy = -0.79;
++    const ex = sx + sd * (0.02 + a * 0.15), ey = -0.62;
++    const wx = ex + sd * (a * 0.2) - sd * 0.006, wy = -0.46;
++    X.lineCap = "round";
++    X.strokeStyle = tone;
++    X.lineWidth = 0.05 * U;
++    X.beginPath(); X.moveTo(px(sx), py(sy)); X.lineTo(px(ex), py(ey)); X.stroke();
++    X.lineWidth = 0.038 * U;
++    X.beginPath(); X.moveTo(px(ex), py(ey)); X.lineTo(px(wx), py(wy)); X.stroke();
++    ell(wx, wy + 0.018, 0.017, 0.026);
++  }
++  // collo e testa
++  path([[-0.024, -0.87], [0.024, -0.87], [0.028, -0.82], [-0.028, -0.82]]);
++  ell(0, -0.915, 0.06, 0.074);
++  // capelli e segni di riconoscimento
++  if (look.hair === "long") {
++    X.beginPath();
++    X.moveTo(px(-0.062), py(-0.94));
++    X.quadraticCurveTo(px(-0.085), py(-0.8), px(-0.07), py(-0.72));
++    X.lineTo(px(0.07), py(-0.72));
++    X.quadraticCurveTo(px(0.085), py(-0.8), px(0.062), py(-0.94));
++    X.closePath();
++    X.fill();
++  }
++  ell(0, -0.945, 0.064, 0.048);
++  if (look.hair === "manbun") ell(0, -1.0, 0.028, 0.026);
++  if (look.beard) path([[-0.052, -0.91], [-0.04, -0.86], [0, -0.842], [0.04, -0.86], [0.052, -0.91]]);
++  if (look.hat === "cap") { ell(0, -0.965, 0.066, 0.034); path([[0.02, -0.968], [0.115, -0.958], [0.108, -0.948], [0.02, -0.95]]); }
++  if (look.frontLocks || look.earLocks) for (const sd of [-1, 1]) path([[sd * 0.048, -0.94], [sd * 0.07, -0.94], [sd * 0.066, -0.84], [sd * 0.052, -0.85]]);
++  if (look.overalls) for (const sd of [-1, 1]) { X.strokeStyle = "rgba(84,122,151,0.35)"; X.lineWidth = 0.008 * U; X.beginPath(); X.moveTo(px(sd * 0.05), py(-0.8)); X.lineTo(px(sd * 0.045), py(-0.6)); X.stroke(); }
++  if (look.stripes) { X.strokeStyle = "rgba(84,122,151,0.3)"; X.lineWidth = 0.008 * U; for (let k = 0; k < 6; k++) { X.beginPath(); X.moveTo(px(-0.09), py(-0.74 + k * 0.045)); X.lineTo(px(0.09), py(-0.74 + k * 0.045)); X.stroke(); } }
++}
++
++export function teamGroupArt() {
++  const W = 1280, H = 800;
++  const c = document.createElement("canvas");
++  c.width = W;
++  c.height = H;
++  const X = c.getContext("2d");
++  // cielo: buio in alto, una grande luce bassa dietro il gruppo
++  const sky = X.createLinearGradient(0, 0, 0, H);
++  sky.addColorStop(0, LB.shadow);
++  sky.addColorStop(0.5, LB.deep);
++  sky.addColorStop(1, LB.charcoal);
++  X.fillStyle = sky;
++  X.fillRect(0, 0, W, H);
++  const glow = (cx, cy, r, stops) => {
++    const g = X.createRadialGradient(cx, cy, 0, cx, cy, r);
++    stops.forEach(([o, col]) => g.addColorStop(o, col));
++    X.fillStyle = g;
++    X.fillRect(0, 0, W, H);
++  };
++  glow(420, 560, 620, [[0, "rgba(125,152,173,0.9)"], [0.5, "rgba(84,122,151,0.45)"], [1, "rgba(84,122,151,0)"]]);
++  glow(420, 610, 330, [[0, "rgba(247,240,237,0.85)"], [0.45, "rgba(165,181,194,0.35)"], [1, "rgba(165,181,194,0)"]]);
++  // fasci di luce dall'alto
++  X.save();
++  X.globalCompositeOperation = "lighter";
++  for (const [x1, wd, a] of [[300, 90, 0.05], [470, 60, 0.06], [600, 120, 0.04]]) {
++    const g = X.createLinearGradient(0, 0, 0, 640);
++    g.addColorStop(0, `rgba(247,240,237,${a})`);
++    g.addColorStop(1, "rgba(247,240,237,0)");
++    X.fillStyle = g;
++    X.beginPath();
++    X.moveTo(x1 - 60, 0);
++    X.lineTo(x1 - 60 + wd, 0);
++    X.lineTo(x1 + 40 + wd * 1.6, 640);
++    X.lineTo(x1 + 40, 640);
++    X.closePath();
++    X.fill();
++  }
++  X.restore();
++  // lontano, nella nebbia: alberi spogli e un traliccio, sfocati
++  X.save();
++  X.filter = "blur(3px)";
++  X.fillStyle = "rgba(43,93,130,0.55)";
++  let sd = 31;
++  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
++  for (let i = 0; i < 9; i++) {
++    const tx = 40 + i * 140 + rnd() * 60, th = 70 + rnd() * 90, ty = 640;
++    X.fillRect(tx, ty - th, 5, th);
++    for (let k = 0; k < 4; k++) {
++      X.beginPath();
++      X.moveTo(tx + 2, ty - th * (0.4 + k * 0.15));
++      X.lineTo(tx + 2 + (k % 2 ? 1 : -1) * (20 + rnd() * 20), ty - th * (0.6 + k * 0.15));
++      X.lineWidth = 3;
++      X.strokeStyle = "rgba(43,93,130,0.55)";
++      X.stroke();
++    }
++  }
++  X.restore();
++  // collina dove sta il gruppo
++  const ridge = (x) => 690 + 18 * Math.sin(x / 260) + (x > 820 ? (x - 820) * 0.05 : 0);
++  X.fillStyle = LB.shadow;
++  X.beginPath();
++  X.moveTo(0, H);
++  for (let x = 0; x <= W; x += 10) X.lineTo(x, ridge(x));
++  X.lineTo(W, H);
++  X.closePath();
++  X.fill();
++  X.strokeStyle = "rgba(165,181,194,0.35)";
++  X.lineWidth = 1.2;
++  X.beginPath();
++  for (let x = 0; x <= W; x += 10) (x ? X.lineTo(x, ridge(x)) : X.moveTo(x, ridge(x)));
++  X.stroke();
++  // il gruppo: prima la sagoma in bianco sfocata (alone), poi un filo di luce, poi la sagoma scura
++  const fig = document.createElement("canvas");
++  fig.width = W;
++  fig.height = H;
++  const F = fig.getContext("2d");
++  const order = [1, 3, 5, 0, 2, 4]; // la fila dietro prima
++  const tones = ["#121c26", "#0f1821", "#131e28", "#0e171f", "#121b25", "#101921"];
++  order.forEach((k) => {
++    const p = GROUP[k];
++    // filo di luce attorno alla singola figura: la stacca da quelle dietro
++    F.save();
++    F.shadowColor = "rgba(247,240,237,0.9)";
++    F.shadowBlur = 5;
++    figure(F, TEAM_LOOK[k], p.x, ridge(p.x) + (p.y - 700), p.s, tones[k], p.pose);
++    F.restore();
++    figure(F, TEAM_LOOK[k], p.x, ridge(p.x) + (p.y - 700), p.s, tones[k], p.pose);
++  });
++  const m = document.createElement("canvas");
++  m.width = W;
++  m.height = H;
++  const M = m.getContext("2d");
++  M.drawImage(fig, 0, 0);
++  M.globalCompositeOperation = "source-in";
++  M.fillStyle = LB.mineral;
++  M.fillRect(0, 0, W, H);
++  X.save();
++  X.globalAlpha = 0.35;
++  X.filter = "blur(14px)";
++  X.drawImage(m, 0, 0);
++  X.restore();
++  X.drawImage(fig, 0, 0);
++  // erba sul crinale, davanti ai piedi
++  X.fillStyle = LB.shadow;
++  for (let x = 0; x < W; x += 6 + rnd() * 10) {
++    const h = 5 + rnd() * 12, gy = ridge(x) + 4, ln = 0.15 + (rnd() - 0.5) * 0.4;
++    X.beginPath();
++    X.moveTo(x - 1.5, gy + 3);
++    X.quadraticCurveTo(x + ln * h * 0.3, gy - h * 0.5, x + ln * h, gy - h);
++    X.quadraticCurveTo(x + 1 + ln * h * 0.3, gy - h * 0.5, x + 1.5, gy + 3);
++    X.fill();
++  }
++  // la destra resta buia per il testo
++  const lg = X.createLinearGradient(760, 0, W, 0);
++  lg.addColorStop(0, "rgba(17,27,36,0)");
++  lg.addColorStop(0.35, "rgba(17,27,36,0.75)");
++  lg.addColorStop(1, "rgba(17,27,36,0.92)");
++  X.fillStyle = lg;
++  X.fillRect(760, 0, W - 760, H);
++  const v = X.createRadialGradient(430, 560, 300, 430, 560, 1000);
++  v.addColorStop(0, "rgba(17,27,36,0)");
++  v.addColorStop(1, "rgba(17,27,36,0.8)");
++  X.fillStyle = v;
++  X.fillRect(0, 0, W, H);
++  c._noFilm = true;
++  return c;
++}
+diff --git a/src/scenes/CreditsScene.js b/src/scenes/CreditsScene.js
+index df14286..3100d45 100644
+--- a/src/scenes/CreditsScene.js
++++ b/src/scenes/CreditsScene.js
+@@ -1,7 +1,7 @@
+ import Phaser from "../phaser.js";
+ import { setAmbient } from "../systems/Sfx.js";
+ import { TEAM_LOOK } from "../art/people.js";
+-import { productArt, teamBust } from "../art/creditsArt.js";
++import { productArt, teamBust, teamGroupArt, TEAM_GROUP_HEADS } from "../art/creditsArt.js";
+ import { creditsBackdrop } from "../art/menuArt.js";
+ import { brackets, button, C, fadeIn, goTo, HEX, txt, VIEW } from "../ui/hud.js";
+ import { plantNav } from "../input/plantNav.js";
+@@ -168,42 +168,36 @@ export class CreditsScene extends Phaser.Scene {
+     });
+   }
+ 
+-  // team come i titoli di coda di Limbo: sei ritratti in controluce dentro archi di luce,
+-  // i nomi sotto, e poche righe centrate che sfumano nel buio (niente tabelle)
++  // team come una foto di gruppo in controluce: i sei a figura intera a sinistra, su una collina
++  // nella nebbia con la luce dietro; a destra, sul buio, il titolo e i crediti
+   team() {
+-    this.page.add(txt(this, 60, 70, "IL TEAM", { size: 40, weight: "700", origin: [0, 0.5] }));
+-    this.page.add(txt(this, 62, 108, "Chi ha dato forma a O₂RIGIN", { size: 18, color: "#F7F0ED", origin: [0, 0.5] }).setAlpha(0.6));
+-    this.page.add(this.add.image(VIEW.w - 60, 70, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
+-    const n = TEAM_LOOK.length;
+-    const cw = 170, ch = 250;
+-    const gap = (VIEW.w - 120 - n * cw) / (n - 1);
+-    TEAM_LOOK.forEach((_, k) => {
+-      const x = Math.round(60 + k * (cw + gap));
+-      const y = 160 + (k % 2) * 18;
+-      // alone morbido dietro l'arco
+-      const g = this.add.graphics();
+-      for (let j = 1; j <= 6; j++) {
+-        g.fillStyle(0xf7f0ed, 0.018);
+-        g.fillCircle(x + cw / 2, y + cw / 2, cw / 2 + j * 6);
+-        g.fillRect(x - j * 6, y + cw / 2, cw + j * 12, ch - cw / 2 + j * 3);
+-      }
+-      const img = this.add.image(x + cw / 2, y + ch, teamBust(this, k, cw, ch, { arch: true })).setOrigin(0.5, 1);
+-      const rim = this.add.graphics();
+-      rim.fillStyle(0xf7f0ed, 0.5);
+-      rim.fillRect(x + 20, y + ch + 10, cw - 40, 1);
+-      const label = txt(this, x + cw / 2, y + ch + 34, TEAM_NAMES[k], { size: 20, weight: "700", origin: 0.5 });
+-      label.setLetterSpacing?.(3);
+-      this.page.add([g, img, rim, label]);
+-      if (this.tweens) this.tweens.add({ targets: img, alpha: { from: 0, to: 1 }, duration: 600, delay: 120 * k });
++    if (!this.textures.exists("credits_team_art")) this.textures.addCanvas("credits_team_art", teamGroupArt());
++    const bg = this.add.image(0, 0, "credits_team_art").setOrigin(0);
++    this.page.add(bg);
++    TEAM_GROUP_HEADS.forEach((p, k) => {
++      // nomi su due altezze alternate, così non si sovrappongono; un filo li lega alla testa
++      const ly = p.y - (k % 2 ? 34 : 0);
++      const t = txt(this, p.x, ly, TEAM_NAMES[k], { size: 15, weight: "700", origin: [0.5, 1] });
++      t.setLetterSpacing?.(2);
++      t.setAlpha(0.9);
++      const tick = this.add.rectangle(p.x, ly + 4, 1, p.y - ly + 12, 0xf7f0ed, 0.4).setOrigin(0.5, 0);
++      this.page.add([t, tick]);
+     });
+-    // titoli di coda: righe centrate, sempre più tenui
++    const X0 = 860;
++    this.page.add(this.add.image(VIEW.w - 60, 62, "logo_biodom").setOrigin(1, 0.5).setTint(C.c4));
++    this.page.add(txt(this, X0, 170, "IL TEAM", { size: 48, weight: "700", origin: [0, 0.5] }));
++    this.page.add(txt(this, X0 + 2, 214, "Chi ha dato forma a O₂RIGIN", { size: 19, origin: [0, 0.5] }).setAlpha(0.75));
+     const lines = [
+-      ["O₂RIGIN · una macchina comunicativa per BIODOM+", 20, 0.95],
+-      ["Laboratorio di Sintesi · Politecnico di Milano", 17, 0.7],
+-      ["Phaser · three.js · Arduino UNO R4 WiFi", 15, 0.5],
+-      ["grazie per aver giocato", 15, 0.35]
++      ["O₂RIGIN", 24, "700", 1, 290],
++      ["Una macchina comunicativa per BIODOM+", 19, "400", 0.9, 322],
++      ["Laboratorio di Sintesi", 19, "400", 0.9, 386],
++      ["Politecnico di Milano", 19, "400", 0.9, 414],
++      ["Phaser · three.js · Arduino UNO R4 WiFi", 16, "400", 0.7, 470],
++      ["Grazie per aver giocato", 19, "700", 1, 540]
+     ];
+-    lines.forEach(([s2, size, a], i) => this.page.add(txt(this, VIEW.w / 2, 540 + i * 34, s2, { size, origin: 0.5 }).setAlpha(a)));
++    lines.forEach(([s2, size, weight, a, y]) => this.page.add(txt(this, X0, y, s2, { size, weight, origin: [0, 0.5] }).setAlpha(a)));
++    this.page.add(this.add.rectangle(X0, 356, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
++    this.page.add(this.add.rectangle(X0, 510, 40, 1, 0xf7f0ed, 0.5).setOrigin(0, 0.5));
+   }
+ 
+   drawCrew({ g, x, y, cw, label }) {
+-- 
+2.43.0
+

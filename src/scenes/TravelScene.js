@@ -1,7 +1,7 @@
 import Phaser from "../phaser.js";
 import { Sfx, setAmbient } from "../systems/Sfx.js";
 import { getOrigin } from "../config/origins.js";
-import { dayTime, failRun, getRun, nextDestination, cityZone, cityTemp, travelTask } from "../systems/RunManager.js";
+import { dayTime, failRun, getRun, nextDestination, cityZone, cityTemp, travelTask, recordTask } from "../systems/RunManager.js";
 import { Bionomad } from "../systems/Bionomad.js";
 import { PlantSensors } from "../input/PlantSensors.js";
 import { BioPanel, bioKeys } from "../ui/BioPanel.js";
@@ -19,7 +19,10 @@ import { actChip, airBox, cityChip, goalChip, placePill } from "../ui/hud25.js";
 
 const FEET = 764;
 const NAME25 = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
-const PLACE_NAME = { home: "CASA", office: "UFFICIO", bus: "FERMATA DEL BUS", busstop: "FERMATA DEL BUS", foodtruck: "FOOD TRUCK", street: "STRADA" };
+const PLACE_NAME = { home: "CASA", office: "UFFICIO", mensa: "MENSA", bus: "FERMATA DEL BUS", busstop: "FERMATA DEL BUS", foodtruck: "FOOD TRUCK", street: "STRADA" };
+// tappe della giornata sulla via (metri): la mensa è poco oltre l'ufficio, il bus del ritorno
+// lascia a una fermata vicino a casa
+const LOC = { ...LOC_X, mensa: LOC_X.office + 12, busHome: LOC_X.homeEnd - 22 };
 
 // tragitto a piedi tra un evento e l'altro: si cammina verso destra fino al riquadro
 export class TravelScene extends Phaser.Scene {
@@ -50,8 +53,8 @@ export class TravelScene extends Phaser.Scene {
     this.st = getStreet3D(this.origin.id);
     this.view3d = mount3D(this.game, this.st);
     const fromLoc = this.run.lastLocation ?? "home";
-    this.fromM = LOC_X[fromLoc] ?? LOC_X.home;
-    this.toM = this.dest.location === "home" ? LOC_X.homeEnd : LOC_X[this.dest.location] ?? LOC_X.homeEnd;
+    this.fromM = LOC[fromLoc] ?? LOC.home;
+    this.toM = this.dest.location === "home" ? LOC.homeEnd : LOC[this.dest.location] ?? LOC.homeEnd;
     if (Math.abs(this.toM - this.fromM) < 6) this.toM = Math.min(LOC_X.homeEnd, this.fromM + 24);
     this.back = this.toM < this.fromM;
     this.worldW = Math.round(Math.abs(this.toM - this.fromM) * PX_PER_M) + 420 + 170;
@@ -146,6 +149,8 @@ export class TravelScene extends Phaser.Scene {
 
   closeTask(ok) {
     this.bio.close();
+    recordTask(this.registry, ok);
+    this.run = getRun(this.registry);
     this.pad.setVisible(true);
     this.mode = "play";
     this.tasks.set(this.taskTitle, [this.goalLabel], 0);

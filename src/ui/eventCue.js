@@ -6,7 +6,7 @@
 // Il titolo si può chiudere prima con CONFERMA (Invio, spazio, un tocco).
 import { Bionomad, IDEAL } from "../systems/Bionomad.js";
 import { Sfx } from "../systems/Sfx.js";
-import { FONT, VIEW } from "./hud.js";
+import { FONT, softPanel, VIEW } from "./hud.js";
 
 // palette biodom (thread dello stile): pannelli deep space blue, testo mineral white, accento charcoal blue
 const T = { teal: 0x1c2b39, night: 0x111b24, lime: 0xf7f0ed, coral: 0x2b5d82, paper: 0xf7f0ed, soft: 0xa5b5c2 };
@@ -76,12 +76,8 @@ export function eventCue(scene, step, done, { at, emergency = false } = {}) {
     const H = 236;
     const Y = VIEW.h / 2 - H / 2 - 40;
     const band = scene.add.graphics();
-    band.fillStyle(emergency ? T.night : T.teal, 0.82);
-    band.fillRect(0, Y, VIEW.w, H);
-    band.lineStyle(1, T.lime, 0.6);
-    band.lineBetween(0, Y + 1.5, VIEW.w, Y + 1.5);
-    band.lineBetween(0, Y + H - 1.5, VIEW.w, Y + H - 1.5);
-    const kick = scene.add.text(VIEW.w / 2, Y + 40, emergency ? "EMERGENZA" : "EVENTO", { fontFamily: '"Roboto Mono", ui-monospace, monospace', fontSize: "16px", fontStyle: "bold", color: "#7D98AD", letterSpacing: 4, resolution: 2 }).setOrigin(0.5);
+    softPanel(band, 60, Y, VIEW.w - 120, H, { fill: emergency ? T.night : T.teal, r: 20, alpha: 0.88 });
+    const kick = scene.add.text(VIEW.w / 2, Y + 40, emergency ? "EMERGENZA" : "EVENTO", { fontFamily: '"Roboto Mono", ui-monospace, monospace', fontSize: "16px", fontStyle: "bold", color: "rgba(247,240,237,0.6)", letterSpacing: 4, resolution: 2 }).setOrigin(0.5);
     const title = scene.add.text(VIEW.w / 2, Y + 104, head, { fontFamily: FONT, fontSize: "64px", fontStyle: "bold", color: "#F7F0ED", align: "center", resolution: 2 }).setOrigin(0.5);
     if (title.width > VIEW.w - 120) title.setScale((VIEW.w - 120) / title.width);
     const subT = scene.add.text(VIEW.w / 2, Y + 172, sub, { fontFamily: FONT, fontSize: "24px", color: "#F7F0ED", align: "center", wordWrap: { width: VIEW.w - 240 }, lineSpacing: 4, resolution: 2 }).setOrigin(0.5, 0);

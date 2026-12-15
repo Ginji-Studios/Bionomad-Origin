@@ -38,7 +38,7 @@ const CITIES = {
       { id: 'portaNuova', name: 'Porta Nuova', x: 130, z: -2, clear: 11, clearBack: 14 },
     ],
     crossings: ['Via Canonica · Incrocio', 'Via Dante · Attraversamento', 'Via Torino · Incrocio', 'Via Brera · Attraversamento'],
-    fog: [14, 140], smog: 0.8, tram: true,
+    fog: [12, 80], smog: 0.95, tram: true,
   },
   reykjavik: {
     places: [
@@ -48,7 +48,7 @@ const CITIES = {
       { id: 'perlan', name: 'Perlan', x: 130, z: -16, clear: 11, clearBack: 14 },
     ],
     crossings: ['Laugavegur · Incrocio', 'Skólavörðustígur · Attraversamento', 'Bankastræti · Incrocio', 'Hverfisgata · Attraversamento'],
-    fog: [24, 190], smog: 0.5, tram: false,
+    fog: [14, 115], smog: 0.65, tram: false,
   },
   delhi: {
     places: [
@@ -59,7 +59,7 @@ const CITIES = {
     ],
     crossings: ['Rajpath · Incrocio', 'Janpath · Attraversamento', 'Chandni Chowk · Incrocio', 'Connaught Place · Attraversamento'],
     // smog: la nebbia si chiude prima ed è più spessa
-    fog: [8, 95], smog: 1, tram: false,
+    fog: [9, 62], smog: 1.1, tram: false,
   },
 };
 
@@ -95,7 +95,7 @@ const LINE = 0.055;   // spessore del tratto a china, in metri
 
 /* LIVELLO: luoghi ed eventi (come nella base) */
 const LEVEL = {
-  start: 3, end: 142, speed: 5.6,
+  start: 3, end: 142, speed: 3.5,
   places: CITY.places,
   // vie trasversali: strisce pedonali, semaforo, cartello e rallentamento
   crossings: [24, 58, 76, 108].map((x, i) => ({ x, name: CITY.crossings[i] })),
@@ -116,6 +116,13 @@ const R = (a, b) => a + rand() * (b - a);
 const pick = arr => arr[Math.floor(rand() * arr.length)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const INK = STYLE.ink, LW = LINE;
+// stile Limbo: edifici, oggetti e personaggi sono masse piene, il tratto a china quasi sparisce
+// (resta solo un filo che separa i piani)
+let LINE_SCALE = 0.25;
+// solo i contorni a china si assottigliano; le linee colorate (tubo, piante, luci) restano piene
+const lineK = (c) => (typeof c === 'string' && c.toLowerCase() === INK ? LINE_SCALE : 1);
+// anche il personaggio è una sagoma senza contorni, come in Limbo (il nome resta per i punti che lo usano)
+const withLines = (fn) => fn();
 let Y = STYLE.yellow;
 // disegna qualcosa con la famiglia azzurra al posto di quella arancio
 function withBlue(fn) { const keep = {}; for (const k in STYLE.blue) { keep[k] = STYLE[k]; STYLE[k] = STYLE.blue[k]; } Y = STYLE.yellow; try { return fn(); } finally { Object.assign(STYLE, keep); Y = STYLE.yellow; } }
@@ -132,7 +139,8 @@ const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 500);
    ILLUSTRAZIONI 2D: ogni faccia di un solido riceve un disegno fatto
    su canvas, in metri (1 unità = 1 metro), con tratto nero a china.
    ===================================================================== */
-const inkRand = mulberry32(4242);   // casualità separata, così la città resta uguale
+let inkR = mulberry32(4242);
+const inkRand = () => inkR();   // casualità separata, così la città resta uguale
 const hash1 = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 const noise1 = x => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (hash1(i) * (1 - u) + hash1(i + 1) * u) * 2 - 1; };
 // una linea "a pennino": spessore che respira, tremolio, punte assottigliate e qualche interruzione
@@ -189,8 +197,8 @@ function inkCtx(g) {
     arc(cx, cy, r, a0, a1, ccw = false) { arcPts(cx, cy, r, r, 0, a0, a1, ccw); g.arc(cx, cy, r, a0, a1, ccw); },
     ellipse(cx, cy, rx, ry, rot, a0, a1, ccw = false) { arcPts(cx, cy, rx, ry, rot, a0, a1, ccw); g.ellipse(cx, cy, rx, ry, rot, a0, a1, ccw); },
     rect(x, y, w, h) { start(x, y); add(x + w, y); add(x + w, y + h); add(x, y + h); close(); g.rect(x, y, w, h); },
-    stroke() { for (const sp of subs) inkLine(g, sp.pts, sp.closed, g.lineWidth, g.strokeStyle); },
-    strokeRect(x, y, w, h) { inkLine(g, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, g.lineWidth, g.strokeStyle); },
+    stroke() { const k = lineK(g.strokeStyle); for (const sp of subs) inkLine(g, sp.pts, sp.closed, g.lineWidth * k, g.strokeStyle); },
+    strokeRect(x, y, w, h) { inkLine(g, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, g.lineWidth * lineK(g.strokeStyle), g.strokeStyle); },
   };
   return new Proxy({}, { get: (_, k) => k in api ? api[k] : (typeof g[k] === 'function' ? g[k].bind(g) : g[k]), set: (_, k, v) => { g[k] = v; return true; } });
 }
@@ -218,7 +226,8 @@ function cityColor(c) {
   if (_cityC[c]) return _cityC[c];
   const [r, g, b] = hexRGB(c), F = FAMS[r > g + 34 ? 1 : 0];
   const v = Math.max(0, Math.min(1, (lumA([r, g, b]) - F.L0) / (F.L2 - F.L0)));
-  const [A, Bc, u] = v < F.K ? [F.T[0], F.T[1], v / F.K] : [F.T[1], F.T[2], (v - F.K) / (1 - F.K)];
+  // masse piene: i toni chiari degli edifici salgono appena verso la luce, mai fino all'azzurro del cielo
+  const [A, Bc, u] = v < F.K ? [F.T[0], F.T[1], v / F.K] : [F.T[1], F === FAMS[0] ? hexRGB('#f7f0ed') : F.T[2], (v - F.K) / (1 - F.K) * (F === FAMS[0] ? 0.22 : 1)];
   const o = A.map((x, i) => Math.round(x + (Bc[i] - x) * u));
   return (_cityC[c] = '#' + o.map((x) => x.toString(16).padStart(2, '0')).join(''));
 }
@@ -267,12 +276,14 @@ const SMOG = (() => {
   const layers = [];
   // [z, y centro, altezza, opacità, tinta (0 nebbia → 1 luce), velocità, ripetizioni]
   const SPEC = [
-    [-46, 12, 34, 0.75, 0.1, 0.004, 2],
-    [-30, 9, 26, 0.6, 0.15, 0.007, 3],
-    [-17, 6, 18, 0.45, 0.25, 0.011, 3],
-    [-8, 3.5, 10, 0.3, 0.3, 0.016, 4],
+    [-46, 12, 34, 0.9, 0.1, 0.004, 2],
+    [-30, 9, 26, 0.8, 0.15, 0.007, 3],
+    [-17, 6, 18, 0.6, 0.22, 0.011, 3],
+    [-8, 3.5, 10, 0.45, 0.28, 0.016, 4],
+    // banco di smog basso tra la via e i palazzi: le basi degli edifici affondano nella nebbia
+    [-4, 1.6, 4.5, 0.5, 0.2, 0.02, 5],
     // nebbia bassa davanti al personaggio: gli copre appena i piedi
-    [2.2, 0.6, 2.6, 0.35, 0.35, 0.024, 6],
+    [2.2, 0.35, 1.3, 0.35, 0.35, 0.024, 6],
   ];
   SPEC.forEach(([z, y, h, op, tint, sp, rep], i) => {
     const map = cloud(7 + i * 13); map.repeat.set(rep, 1);
@@ -296,7 +307,8 @@ const SMOG = (() => {
   })();
 
   const rays = [];
-  for (const [x, w, z] of [[8, 5, -11], [37, 3.5, -14], [62, 6, -10], [96, 4, -13], [124, 5.5, -11], [146, 3, -12]]) {
+  // niente fasci di luce (richiesta di Sere): lista vuota, resta solo la nebbia
+  for (const [x, w, z] of []) {
     const mat = new THREE.MeshBasicMaterial({ map: rayTex, color: light, transparent: true, opacity: 0.2 * (1.25 - density * 0.6), blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 34), mat);
     m.position.set(x, 13, z); m.rotation.z = 0.3; m.renderOrder = 3; scene.add(m);
@@ -311,8 +323,8 @@ const SMOG = (() => {
   };
 })();
 function blot(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return ((hh(xi, yi, s) * (1 - u) + hh(xi + 1, yi, s) * u) * (1 - v) + (hh(xi, yi + 1, s) * (1 - u) + hh(xi + 1, yi + 1, s) * u) * v) * 2 - 1; }
-const LIT = hexRGB(STYLE.yellow);
-function printify(g, W, H, ppu) {
+const LIT = hexRGB(STYLE.yellow), MIN = hexRGB('#f7f0ed'), GLOW_DIM = '#7fc79a', DIM = hexRGB(GLOW_DIM), GLOW_HALF = '#5fa0c8', HALF = hexRGB(GLOW_HALF);
+function printify(g, W, H, ppu, glow = false) {
   const img = g.getImageData(0, 0, W, H), d = img.data, P = STYLE.print, s1 = (inkRand() * 4294967295) >>> 0, bs = Math.max(2, ppu * 0.45);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4; if (d[i + 3] < 8) continue;
@@ -320,11 +332,25 @@ function printify(g, W, H, ppu) {
     const v = (0.3 * r + 0.59 * gg + 0.11 * b - F.L0) / (F.L2 - F.L0) + (hh(x, y, s1) - 0.5) * 2 * P.noise + blot(x / bs, y / bs, s1) * P.blotch;
     // solo ciò che è acceso (il giallo delle luci, le piante del Bionomad) resta chiaro: il resto è sagoma
     const lit = Math.abs(r - LIT[0]) + Math.abs(gg - LIT[1]) + Math.abs(b - LIT[2]) < 48;
-    const c = F.T[v < 0.3 ? 0 : lit && v >= 0.72 ? 2 : 1]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+    // le sagome non sono più a gradini: tra ombra e deep blue il tono scorre morbido, così cornici,
+    // finestre e fughe restano leggibili come lievi rilievi invece che macchie
+    if (lit && v >= 0.72) {
+      // edifici pieni: le finestre accese sono un lume fioco caldo, non macchie azzurre
+      if (!glow) { const A = F.T[1], k = 0.2; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+      const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; continue;
+    }
+    // seconda luce della teca (piante sul fondo, dentro il vetro): tono medio, dà profondità
+    // lato in luce delle foglie (volume 2.5D): un tono scuro appena schiarito
+    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+    if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+    // edifici come il personaggio: quasi una sola massa scura, i dettagli appena accennati
+    const t0 = Math.max(0, Math.min(1, (v - 0.08) / 0.6)), u = t0 * t0 * (3 - 2 * t0) * (lit ? 1 : F === FAMS[0] ? 0.45 : 0.92);
+    const A = F.T[0], B = F.T[1];
+    d[i] = A[0] + (B[0] - A[0]) * u; d[i + 1] = A[1] + (B[1] - A[1]) * u; d[i + 2] = A[2] + (B[2] - A[2]) * u;
   }
   g.putImageData(img, 0, 0);
 }
-function face(w, h, paint, ppu = 48, border = 1) {
+function face(w, h, paint, ppu = 48, border = 1, glow = w === 1.4 && h === 2.6) {   // glow: fotogrammi del personaggio (HERO_W × HERO_H) e luci da tenere accese
   const p = Math.min(ppu, 2040 / w, 2040 / h);
   const W = Math.max(4, Math.round(w * p)), H = Math.max(4, Math.round(h * p));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -333,7 +359,7 @@ function face(w, h, paint, ppu = 48, border = 1) {
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = LW;
   paint(g, w, h);
   if (border) { g.strokeStyle = INK; g.lineWidth = LW * 2.4 * border; g.strokeRect(0, 0, w, h); }
-  printify(g0, W, H, p);
+  printify(g0, W, H, p, glow);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
   return new THREE.MeshBasicMaterial({ map: t });
 }
@@ -371,9 +397,9 @@ const D = {
   win(g, x, y, w, h, lit, o = {}) {
     const c = lit ? Y : STYLE.glass;
     if (o.arch || o.pointed) D.arch(g, x + w / 2, y + h, w, h, c, LW, o.pointed); else D.rect(g, x, y, w, h, c, LW);
-    const lc = lit ? INK : STYLE.glassLine, lw = LW * 0.5;
-    D.line(g, x + w * 0.38, y + h * 0.3, x + w * 0.14, y + h * 0.55, lw, lc);
-    D.line(g, x + w * 0.58, y + h * 0.3, x + w * 0.34, y + h * 0.55, lw, lc);
+    // finestre accese: una tenda in controluce in basso, niente tratteggi; spente: un riflesso appena
+    if (lit) D.rect(g, x, y + h * 0.62, w, h * 0.38, STYLE.cobaltMid, 0);
+    else D.line(g, x + w * 0.5, y + h * 0.2, x + w * 0.2, y + h * 0.5, LW * 0.4, STYLE.glassLine);
     if (o.cross) { D.line(g, x + w / 2, y + (o.arch ? w / 2 : 0), x + w / 2, y + h, LW * 0.7); D.line(g, x, y + h * 0.55, x + w, y + h * 0.55, LW * 0.7); }
     if (o.sill !== false) D.line(g, x - 0.08, y + h + 0.07, x + w + 0.08, y + h + 0.07, LW * 1.8);
   },
@@ -392,6 +418,8 @@ const D = {
   },
   // faro a terra che illumina un monumento
   flood(g, cx, base, wTop, hh) {
+    // niente coni di luce dipinti sulle facciate: sembravano buchi nelle masse. Gli edifici restano pieni
+    return;
     D.shape(g, Y, LW, () => { g.moveTo(cx - 0.22, base); g.lineTo(cx - wTop / 2, base - hh + wTop * 0.35); g.quadraticCurveTo(cx, base - hh - wTop * 0.2, cx + wTop / 2, base - hh + wTop * 0.35); g.lineTo(cx + 0.22, base); g.closePath(); });
     D.rect(g, cx - 0.3, base - 0.22, 0.6, 0.22, INK, 0);
   },
@@ -439,8 +467,8 @@ function hull(mesh, t = 0.05) {
 // materiali: [destra, sinistra, sopra, sotto, fronte, retro]
 function pbox(parent, w, h, d, x, y, z, P = {}) {
   const ppu = P.ppu || 48;
-  const mk = (p, fw, fh, pp) => typeof p === 'function' ? face(fw, fh, p, pp) : solid(p, fw, fh);
-  const front = mk(P.front ?? STYLE.cobalt, w, h, ppu);
+  const mk = (p, fw, fh, pp, gl = false) => typeof p === 'function' ? face(fw, fh, p, pp, 1, gl) : solid(p, fw, fh);
+  const front = mk(P.front ?? STYLE.cobalt, w, h, ppu, !!P.glow);
   const side = P.side === 'front' ? front : mk(P.side ?? STYLE.cobaltMid, d, h, P.ppuSide || ppu * 0.75);
   const top = mk(P.top ?? STYLE.cobaltDark, w, d, 20);
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, top, flat(INK), front, flat(INK)]);
@@ -828,14 +856,16 @@ if (CITY_ID === 'milano') (function cityLife() {
 function leafTexture(kind) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 32;
   const g = cv.getContext('2d'); g.translate(16, 16);
-  const poly = (n, rf) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + Math.PI / 6, r = rf(i); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke(); };
+  // chiome come masse: macchie tonde senza contorno, si fondono in un'unica sagoma
+  const poly = (n, rf) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + Math.PI / 6, r = rf(i); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = '#fff'; g.fill(); };
+  g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
   if (kind === 'hex') poly(6, () => 13); else if (kind === 'diamond') poly(4, () => 14); else poly(5, () => 13);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const LEAF_KINDS = ['hex', 'diamond', 'pent'];
 const leafMats = LEAF_KINDS.map(k => new THREE.MeshBasicMaterial({ map: leafTexture(k), alphaTest: 0.5, side: THREE.DoubleSide }));
 const leaves = LEAF_KINDS.map(() => []), segs = [], UP = V(0, 1, 0), ZAX = V(0, 0, 1);
-const leaf = (x, y, z, s, c) => leaves[Math.floor(rand() * LEAF_KINDS.length)].push({ p: [x, y, z], r: [R(-0.5, 0.5), R(-0.5, 0.5), R(0, 6.28)], s: [s, s, s], c });
+const leaf = (x, y, z, s, c) => leaves[Math.floor(rand() * LEAF_KINDS.length)].push({ p: [x, y, z], r: [R(-0.5, 0.5), R(-0.5, 0.5), R(0, 6.28)], s: [s * 1.25, s * 1.25, s * 1.25], c: STYLE.cobaltDark });
 function cluster(c, s, colors, n) { n = n || Math.round(34 * s); for (let i = 0; i < n; i++) { const u = rand() * Math.PI * 2, v = Math.acos(R(-1, 1)), rr = Math.cbrt(rand()); leaf(c.x + Math.sin(v) * Math.cos(u) * rr * 1.45 * s, c.y + Math.cos(v) * rr * 1.05 * s, c.z + Math.sin(v) * Math.sin(u) * rr * 0.9 * s, R(0.32, 0.58) * s, pick(colors)); } }
 function seg(a, b, r) { const d = b.clone().sub(a), len = d.length(); segs.push({ p: [a.x, a.y, a.z], q: new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), s: [r, len, r] }); }
 function tree(x, z, size) {
@@ -853,6 +883,16 @@ for (let x = -18; x < LEVEL.end + 30; x += R(...treeGap)) if (!isCrossing(x, 3.4
 if (CITY_ID === 'milano') for (const x of [119.5, 140.5]) tree(x, R(-5.2, -6), R(0.75, 0.85));   // il parco di Porta Nuova
 
 /* ===== arredo urbano contemporaneo: lampioni LED, BikeMi, fioriere, panchine ===== */
+// pozza di luce dei lampioni: sfuma nel buio invece del disco pieno
+let _lampPool = null;
+function lampPoolMat() {
+  if (_lampPool) return _lampPool;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(247,240,237,0.8)'); gr.addColorStop(0.35, 'rgba(247,240,237,0.32)'); gr.addColorStop(0.7, 'rgba(247,240,237,0.08)'); gr.addColorStop(1, 'rgba(247,240,237,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return (_lampPool = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+}
 const lampXs = [];
 for (let x = 4; x < LEVEL.end; x += 11) {
   if (nearEvent(x) || isCrossing(x, 3.4) || Math.abs(x - 130) < 14) continue; lampXs.push(x);
@@ -861,7 +901,7 @@ for (let x = 4; x < LEVEL.end; x += 11) {
   pmesh(lamp, new THREE.BoxGeometry(0.05, 0.05, 1.1), INK, 0, 4.15, 0.5, 0);
   pmesh(lamp, new THREE.BoxGeometry(0.22, 0.07, 0.7), INK, 0, 4.12, 1.0, 0);
   pmesh(lamp, new THREE.BoxGeometry(0.16, 0.02, 0.6), Y, 0, 4.075, 1.0, 0);
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.3, 28), flat(Y)); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.022, 1.0); pool.scale.y = 0.75; lamp.add(pool);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), lampPoolMat()); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.022, 1.0); pool.renderOrder = 1; lamp.add(pool);
 }
 // fioriera con erbe alte e panchina in legno
 const planterFront = (g, w, h) => { D.fill(g, STYLE.cobaltLight, 0, 0, w, h); D.line(g, 0, 0.08, w, 0.08, LW * 0.7); };
@@ -1359,7 +1399,7 @@ function busStop() {
   pbox(g, 2.2, 0.1, 0.45, 0, 0.55, -0.35, { front: STYLE.cobaltLight, side: STYLE.cobaltLight, top: STYLE.cobaltLight });
   for (const x of [-0.9, 0.9]) pmesh(g, new THREE.BoxGeometry(0.06, 0.5, 0.06), INK, x, 0.3, -0.35, 0);
   for (const x of [-1.7, 1.7]) pmesh(g, new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), INK, x, 1.3, 0.7, 0);
-  pmesh(g, new THREE.CylinderGeometry(0.05, 0.06, 2.9, 8), INK, 2.25, 1.45, 0.6, 0);
+  pmesh(g, new THREE.CylinderGeometry(0.05, 0.06, 2.9, 8), INK, 2.25, 1.45, 0.48, 0);   // il palo sta dietro al cartello
   pbox(g, 0.6, 0.8, 0.08, 2.25, 2.55, 0.6, { ppu: 120, side: INK, top: INK, front: (c, w, h) => {
     D.fill(c, Y, 0, 0, w, h);
     c.fillStyle = INK; c.font = '800 0.22px Syne, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BUS', w / 2, 0.22);
@@ -1368,22 +1408,38 @@ function busStop() {
   return g;
 }
 function office() {
+  // palazzo per uffici razionalista milanese, a volumi veri (2.5D): corpo scuro, lesene che sporgono,
+  // finestre incassate con il davanzale, cornicione aggettante, portico al piano terra con l'ingresso acceso
   const g = new THREE.Group();
-  pbox(g, 5.8, 6.8, 3.8, 0, 3.4, 0, { ppu: 52, side: paintSide(STYLE.cobaltMid), top: paintRoof, front: (c, w, h) => {
-    D.fill(c, STYLE.cobaltLight, 0, 0, w, h);
-    D.rect(c, 0, h - 1.2, w, 1.2, STYLE.cobaltDark, LW);
-    for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
-      const x = w / 2 - 1.65 + k * 1.65 - 0.62, y = h - (2.3 + r * 2.1) - 0.78;
-      D.rect(c, x, y, 1.25, 1.55, Y, LW); D.line(c, x + 0.62, y, x + 0.62, y + 1.55, LW * 0.6); D.line(c, x, y + 0.9, x + 1.25, y + 0.9, LW * 0.6);
-      D.rect(c, x + 0.15, y + 1.2, 0.95, 0.07, INK, 0); D.rect(c, x + 0.25, y + 0.95, 0.32, 0.25, INK, 0);
-      if (inkRand() < 0.5) { D.circle(c, x + 0.88, y + 1.0, 0.08, INK, 0); D.rect(c, x + 0.79, y + 1.08, 0.18, 0.13, INK, 0); }
+  const W = 7.2, H = 9, DP = 4, wall = STYLE.cobaltDark, deep = STYLE.navy;
+  pbox(g, W, H, DP, 0, H / 2, 0, { ppu: 36, side: (c, w, h) => { D.fill(c, deep, 0, 0, w, h); for (let y = 2.2; y < h; y += 2.1) D.fill(c, INK, 0, h - y, w, 0.06); }, top: INK, front: (c, w, h) => {
+    D.fill(c, wall, 0, 0, w, h);
+    // fasce marcapiano appena accennate
+    for (let y = 2.2; y < h; y += 2.1) D.fill(c, deep, 0, h - y - 0.08, w, 0.08);
+    // vani delle finestre (incassati: la profondità la danno i davanzali e le lesene in rilievo)
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
+      const x = 0.55 + k * 1.6, y = h - (2.75 + r * 2.1) - 1.25, lit = (r * 4 + k) % 5 === 2;
+      D.fill(c, INK, x, y, 1.0, 1.25);
+      D.fill(c, lit ? Y : STYLE.navy, x + 0.08, y + 0.08, 0.84, 1.09);
+      D.fill(c, INK, x + 0.48, y + 0.08, 0.04, 1.09);
+      if (lit) D.fill(c, STYLE.cobaltMid, x + 0.08, y + 0.75, 0.84, 0.42);
     }
-    D.rect(c, w / 2 - 1.2, h - 1.62, 2.4, 0.42, Y, LW);
-    c.fillStyle = INK; c.font = '800 0.28px Syne, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UFFICI', w / 2, h - 1.41);
-    D.arch(c, w / 2, h, 1.35, 1.05, Y, LW); D.line(c, w / 2, h - 0.9, w / 2, h, LW * 0.6);
-    D.fill(c, INK, 0, 0, w, 0.22); D.marks(c, w, h, 14);
+    // portico: arcate scure al piano terra
+    D.fill(c, INK, 0, h - 2.2, w, 2.2);
+    D.marks(c, w, h, 10);
   } });
-  pbox(g, 6.1, 0.28, 4.1, 0, 6.94, 0, { front: INK, side: INK, top: INK });
+  // lesene in rilievo tra le finestre
+  for (let k = 0; k <= 4; k++) pbox(g, 0.28, H - 2.2, 0.22, -W / 2 + 0.28 + k * 1.6, 2.2 + (H - 2.2) / 2, DP / 2 + 0.11, { front: wall, side: deep, top: wall, ppu: 20 });
+  // davanzali che proiettano un filo d'ombra
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) pbox(g, 1.15, 0.08, 0.18, -W / 2 + 1.05 + k * 1.6, 2.7 + r * 2.1, DP / 2 + 0.09, { front: deep, side: INK, top: STYLE.cobaltMid, ppu: 20 });
+  // cornicione aggettante
+  pbox(g, W + 0.5, 0.35, DP + 0.5, 0, H + 0.17, 0, { front: deep, side: deep, top: INK, ppu: 20 });
+  // portico: pilastri davanti, ingresso vetrato acceso in fondo
+  for (let k = 0; k <= 4; k++) pbox(g, 0.32, 2.2, 0.32, -W / 2 + 0.28 + k * 1.6, 1.1, DP / 2 + 0.55, { front: deep, side: INK, top: deep, ppu: 20 });
+  pbox(g, W, 0.25, 0.9, 0, 2.08, DP / 2 + 0.45, { front: deep, side: deep, top: wall, ppu: 20 });
+  pbox(g, 1.6, 1.9, 0.05, 0, 0.95, DP / 2 + 0.02, { front: (c, w, h) => { D.fill(c, Y, 0, 0, w, h); D.fill(c, INK, w / 2 - 0.03, 0, 0.06, h); D.fill(c, INK, 0, 0, w, 0.1); }, side: INK, ppu: 40, glow: true });
+  // targa piccola, non un cartello da fumetto
+  pbox(g, 1.0, 0.22, 0.04, 0, 2.45, DP / 2 + 0.23, { front: (c, w, h) => { D.fill(c, INK, 0, 0, w, h); c.fillStyle = STYLE.cobaltMid; c.font = '600 0.13px Archivo, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('UFFICI', w / 2, h / 2 + 0.01); }, side: INK, ppu: 120 });
   return g;
 }
 const busGroup = withBlue(busStop); busGroup.position.set(LEVEL.events[0].x, 0, -4.75); scene.add(busGroup);
@@ -1395,9 +1451,10 @@ const finish = new THREE.Group(); scene.add(finish);
 for (const dx of [-1.8, 1.8]) pmesh(finish, new THREE.CylinderGeometry(0.06, 0.06, 3.2, 8), INK, LEVEL.end + dx, 1.6, -1.7, 0);
 const bannerCv = document.createElement('canvas'); bannerCv.width = 512; bannerCv.height = 128;
 const bannerTex = new THREE.CanvasTexture(bannerCv); bannerTex.colorSpace = THREE.SRGBColorSpace;
-const drawBanner = () => { const b = bannerCv.getContext('2d'); b.fillStyle = INK; b.fillRect(0, 0, 512, 128); b.strokeStyle = Y; b.lineWidth = 10; b.strokeRect(6, 6, 500, 116); b.fillStyle = Y; b.font = '800 62px Syne, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText('ARRIVO', 256, 66); bannerTex.needsUpdate = true; };
+// traguardo sobrio: lastra scura con la scritta minerale velata, niente cartello giallo/verde
+const drawBanner = () => { const b = bannerCv.getContext('2d'); b.clearRect(0, 0, 512, 128); b.fillStyle = '#111b24'; b.beginPath(); b.roundRect(4, 20, 504, 88, 44); b.fill(); b.fillStyle = 'rgba(247,240,237,0.75)'; b.font = '600 44px Archivo, Arial, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText('ARRIVO', 256, 66); bannerTex.needsUpdate = true; };
 drawBanner(); document.fonts && document.fonts.ready.then(drawBanner);
-const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: bannerTex })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
+const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
 
 /* tram moderno a pianale ribassato, vetrate continue e muso arrotondato */
 const tram = new THREE.Group(); scene.add(tram);
@@ -1433,8 +1490,14 @@ leaves.forEach((list, k) => instanced(new THREE.PlaneGeometry(1, 1), leafMats[k]
 function makeMarker() {
   const g = new THREE.Group();
   const ink = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.92, 32), flat(INK)); ink.rotation.x = -Math.PI / 2; ink.position.y = 0.04; g.add(ink);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 32), flat(Y)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
-  const arrow = pmesh(g, new THREE.ConeGeometry(0.32, 0.68, 4), Y, 0, 2.9, 0, 0.04); arrow.rotation.x = Math.PI;
+  // cerchio d'arrivo acceso: anello bianco minerale (non passa dalla nebbia) e un alone morbido a terra
+  const lit = new THREE.MeshBasicMaterial({ color: '#f7f0ed', fog: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 48), lit); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  const gc = document.createElement('canvas'); gc.width = gc.height = 128;
+  { const q = gc.getContext('2d'), gr = q.createRadialGradient(64, 64, 20, 64, 64, 64); gr.addColorStop(0, 'rgba(247,240,237,0.15)'); gr.addColorStop(0.62, 'rgba(247,240,237,0.75)'); gr.addColorStop(0.75, 'rgba(247,240,237,0.35)'); gr.addColorStop(1, 'rgba(247,240,237,0)'); q.fillStyle = gr; q.fillRect(0, 0, 128, 128); }
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; g.add(glow);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.68, 4), lit); arrow.position.set(0, 2.9, 0); g.add(arrow); arrow.rotation.x = Math.PI;
   g.userData = { ring: g, arrow }; return g;
 }
 const markers = withBlue(() => LEVEL.events.map(ev => { const m = makeMarker(); m.position.set(ev.x, 0, 0); scene.add(m); return m; }));
@@ -1456,6 +1519,84 @@ function rrect(g, x, y, w, h, r, c, lw = HLW) {
 // amp: ampiezza del passo (1 = camminata piena, 0 = fermo), per partire e fermarsi senza scatti
 let NOPACK = false, FEMALE = false; // FEMALE: la protagonista (capelli lunghi raccolti)
 let NOPACK_ = 0; // senza zaino: posato sull'hub o persone di sfondo
+// zaino BIONOMAD come teca trasparente: guscio di vetro acceso dalla luce interna, dentro un piccolo
+// ecosistema (terra, muschio, felci e foglie) in controluce. È l'unica cosa luminosa della sagoma.
+// x, y = angolo in alto a sinistra del vetro; o: { ph, amp, lit (0..1), water, lean, dust }
+function terrarium(g, x, y, w, h, o = {}) {
+  const lit = o.lit ?? 1, on = lit > 0.08, B = STYLE.yellow, M = '#2f6b58';
+  const r = Math.min(w * 0.5, h * 0.4);
+  const shell = () => { g.moveTo(x, y + h); g.lineTo(x, y + r); g.arc(x + w / 2, y + r, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.closePath(); };
+  // vetro: acceso o spento; con poca luce la parte bassa resta in penombra
+  D.shape(g, on ? B : M, 0, shell);
+  g.save(); g.beginPath(); shell(); g.clip();
+  if (on && lit < 0.98) D.fill(g, GLOW_DIM, x, y + h * (0.15 + 0.8 * lit), w, h);
+  const sw = 0.03 * Math.sin(o.ph ?? 0) * (o.amp ?? 1), lean = o.lean ?? 0;
+  const soil = y + h * 0.8;
+  const P = on ? INK : '#10342b', BK = on ? GLOW_DIM : '#18443a', VEIN = on ? B : M, SH = on ? GLOW_HALF : '#18443a';
+  const tip = (bx, len, a, k = 1) => [bx + Math.sin(a + lean) * len + sw * k, soil - Math.cos(a + lean) * len];
+  // stelo affusolato (più spesso alla base)
+  const stem = (c, bx, tx, ty, wd) => D.shape(g, c, 0, () => { g.moveTo(bx - wd, soil); g.quadraticCurveTo(bx + (tx - bx) * 0.15 - wd * 0.5, soil - (soil - ty) * 0.55, tx, ty); g.quadraticCurveTo(bx + (tx - bx) * 0.15 + wd * 0.5, soil - (soil - ty) * 0.55, bx + wd, soil); g.closePath(); });
+  // felce: fronda con foglioline che si accorciano verso la punta, curve verso l'alto
+  const fern = (c, bx, len, a, n = 7, k = 1) => {
+    const [tx, ty] = tip(bx, len, a, k); stem(c, bx, tx, ty, w * 0.018);
+    for (let i = 1; i <= n; i++) {
+      const t = i / (n + 1), px = bx + (tx - bx) * t ** 1.4, py = soil + (ty - soil) * t, l = len * 0.3 * (1 - t * 0.75), ang = Math.atan2(ty - soil, tx - bx);
+      for (const sd of [-1, 1]) {
+        const ex = px + Math.cos(ang + sd * 1.05) * l, ey = py + Math.sin(ang + sd * 1.05) * l;
+        D.shape(g, c === P && sd > 0 ? SH : c, 0, () => { g.moveTo(px, py); g.quadraticCurveTo((px + ex) / 2 + Math.cos(ang) * l * 0.35, (py + ey) / 2 + Math.sin(ang) * l * 0.35, ex, ey); g.quadraticCurveTo((px + ex) / 2 - Math.cos(ang) * l * 0.1, (py + ey) / 2 - Math.sin(ang) * l * 0.1, px, py); });
+      }
+    }
+  };
+  // foglia larga a cuore con nervature controluce
+  const leaf = (c, bx, len, a, wd, veins = true, k = 0.7) => {
+    const [tx, ty] = tip(bx, len, a, k), f = 0.42;
+    const mx = bx + (tx - bx) * f, my = soil + (ty - soil) * f;
+    stem(c, bx, mx, my, w * 0.014);
+    const dx = tx - mx, dy = ty - my, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    D.shape(g, c, 0, () => {
+      g.moveTo(mx, my);
+      g.bezierCurveTo(mx + nx * wd * 1.1 - dx * 0.15, my + ny * wd * 1.1 - dy * 0.15, tx + nx * wd * 0.6 - dx * 0.2, ty + ny * wd * 0.6 - dy * 0.2, tx, ty);
+      g.bezierCurveTo(tx - nx * wd * 0.6 - dx * 0.2, ty - ny * wd * 0.6 - dy * 0.2, mx - nx * wd * 1.1 - dx * 0.15, my - ny * wd * 1.1 - dy * 0.15, mx, my);
+    });
+    if (!veins) return;
+    // metà in luce: la foglia si piega lungo la nervatura e prende volume
+    D.shape(g, SH, 0, () => {
+      g.moveTo(mx, my);
+      g.bezierCurveTo(mx + nx * wd * 1.1 - dx * 0.15, my + ny * wd * 1.1 - dy * 0.15, tx + nx * wd * 0.6 - dx * 0.2, ty + ny * wd * 0.6 - dy * 0.2, tx, ty);
+      g.lineTo(mx, my);
+    });
+    g.strokeStyle = VEIN; g.lineWidth = w * 0.012; g.globalAlpha = 0.55;
+    g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + dx * 0.85, my + dy * 0.85);
+    for (const t of [0.25, 0.45, 0.65]) for (const sd of [-1, 1]) { const px = mx + dx * t, py = my + dy * t; g.moveTo(px, py); g.lineTo(px + nx * sd * wd * 0.7 * (1 - t * 0.5) + dx * 0.12, py + ny * sd * wd * 0.7 * (1 - t * 0.5) + dy * 0.12); }
+    g.stroke(); g.globalAlpha = 1;
+  };
+  // germoglio: gambo sottile con due foglie tonde
+  const sprout = (c, bx, len, a) => {
+    const [tx, ty] = tip(bx, len, a, 1); stem(c, bx, tx, ty, w * 0.01);
+    for (const sd of [-1, 1]) D.shape(g, c, 0, () => g.ellipse(tx + sd * w * 0.045, ty - w * 0.01, w * 0.05, w * 0.028, sd * -0.5, 0, Math.PI * 2));
+  };
+  // piante vere in 3D davanti al vetro (vista di spalle e zaino sull'hub): qui solo vetro e terra
+  if (!o.plants3d) {
+  // fondo: piante in seconda fila, velate dalla luce del vetro
+  fern(BK, x + w * 0.7, h * 0.7, 0.25, 6, 0.5);
+  fern(BK, x + w * 0.15, h * 0.55, -0.35, 5, 0.5);
+  leaf(BK, x + w * 0.45, h * 0.62, 0.05, w * 0.16, false, 0.4);
+  // primo piano: poche forme grandi e pulite, leggibili anche col personaggio piccolo
+  fern(P, x + w * 0.32, h * 0.66, -0.18, 7);
+  leaf(P, x + w * 0.62, h * 0.52, 0.32, w * 0.2);
+  leaf(P, x + w * 0.18, h * 0.34, -0.8, w * 0.13);
+  sprout(P, x + w * 0.84, h * 0.22, 0.5);
+  }
+  // terra e muschio sul fondo (più scura se bagnata), cuscinetti di muschio arrotondati
+  const wet = (o.water ?? 1) > 0.4;
+  D.shape(g, wet ? INK : '#18443a', 0, () => { g.moveTo(x, y + h); g.lineTo(x, soil + 0.01); for (let i = 0; i <= 10; i++) g.lineTo(x + (w * i) / 10, soil + 0.01 * Math.sin(i * 2.1)); g.lineTo(x + w, y + h); g.closePath(); });
+  if (!o.plants3d) for (let i = 0; i < 6; i++) { const mx = x + w * (0.06 + i * 0.18), rw = w * (0.07 + (i % 2) * 0.03); D.shape(g, P, 0, () => g.ellipse(mx, soil + 0.004, rw, w * 0.045, 0, Math.PI, 0)); D.shape(g, SH, 0, () => g.ellipse(mx - rw * 0.25, soil - w * 0.022, rw * 0.45, w * 0.014, 0, 0, Math.PI * 2)); }
+  // polvere nel vetro quando l'aria è viziata
+  if (o.dust) for (let i = 0; i < 14; i++) D.circle(g, x + w * (0.08 + ((i * 0.37) % 0.84)), y + h * (0.15 + ((i * 0.23) % 0.6)), w * 0.013, INK, 0);
+  g.restore();
+  // telaio sottile del vetro (niente contorno spesso)
+  D.shape(g, null, HLW * 0.5, shell);
+}
 function drawSide(g, ph, walking, amp = 1) {
   if (!walking) amp = 0;
   const P = STYLE.person, GROUND = 2.55, LT = 0.55, LS = 0.5, BOOT = 0.1, A = 0.46 * amp;
@@ -1487,45 +1628,50 @@ function drawSide(g, ph, walking, amp = 1) {
   // zaino giallo sulla schiena
   const bx = sx - 0.5, by = sy - 0.02, bw = 0.34, bh = hy - sy - 0.02;
   if (!NOPACK) {
-  rrect(g, bx, by, bw, bh, 0.09, P.backpack);
-  rrect(g, bx - 0.05, by + bh * 0.42, 0.17, bh * 0.42, 0.05, P.pocket);
-  D.shape(g, INK, HLW, () => { g.moveTo(bx, by + 0.18); g.lineTo(bx, by + 0.09); g.quadraticCurveTo(bx, by, bx + 0.09, by); g.lineTo(bx + bw - 0.04, by); g.lineTo(bx + bw - 0.02, by + 0.2); g.closePath(); });
-  D.rect(g, bx + 0.05, by + 0.18, 0.07, 0.045, STYLE.cream, HLW * 0.6);
-  // le piante del Bionomad che spuntano dallo zaino: chiare, si leggono anche nella sagoma
-  { const px = bx + bw * 0.45, py = by + 0.02, sw = 0.05 * Math.sin(ph) * amp, B = STYLE.person.bionomad || '#e3e89c';
-    const lf = (ax, ay, tx, ty, c1x, c1y, c2x, c2y) => D.shape(g, B, HLW * 0.6, () => { g.moveTo(ax, ay); g.quadraticCurveTo(c1x, c1y, tx, ty); g.quadraticCurveTo(c2x, c2y, ax, ay); });
-    D.line(g, px, py, px + sw, py - 0.3, 0.03, B);
-    D.line(g, px - 0.06, py, px - 0.1 + sw * 0.6, py - 0.2, 0.025, B);
-    lf(px + sw * 0.5, py - 0.14, px - 0.3, py - 0.14, px - 0.2, py - 0.34, px - 0.14, py - 0.06);
-    lf(px + sw, py - 0.26, px + 0.34, py - 0.28, px + 0.2, py - 0.5, px + 0.18, py - 0.16);
-    lf(px + sw, py - 0.3, px + sw * 1.4 - 0.04, py - 0.56, px - 0.12, py - 0.44, px + 0.1, py - 0.42); }
+  // teca trasparente sopra, base scura con i comandi sotto
+  rrect(g, bx, by + bh * 0.72, bw, bh * 0.28, 0.05, P.backpack);
+  terrarium(g, bx - 0.04, by - 0.26, bw + 0.08, bh * 0.72 + 0.28, { ph, amp });
   }
   // giacca aperta sulla felpa, cappuccio dietro il collo
-  D.poly(g, [[hx - 0.2, hy + 0.08], [sx - 0.19, sy + 0.08], [sx - 0.12, sy - 0.03], [sx + 0.1, sy - 0.02], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.23, hy + 0.13], [hx - 0.2, hy + 0.15]], P.jacket);
+  // cappotto lungo fino a metà coscia: l'orlo dietro si apre un poco col passo
+  { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
   D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
   D.line(g, hx - 0.06, hy - 0.12, hx + 0.08, hy - 0.13, 0.022);
   D.shape(g, P.hoodie, HLW, () => g.ellipse(sx - 0.07, sy - 0.02, 0.12, 0.07, -0.3, 0, Math.PI * 2));
   // collo e testa
   D.poly(g, [[hdx - 0.07, sy + 0.02], [hdx - 0.05, hdy + 0.1], [hdx + 0.06, hdy + 0.12], [hdx + 0.05, sy]], P.neck, HLW * 0.8);
+  // sciarpa avvolta al collo, la coda va indietro e si muove col passo
+  { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
+    D.shape(g, P.hoodie, 0, () => { g.moveTo(hdx - 0.1, sy - 0.06); g.quadraticCurveTo(hdx - 0.2, sy + 0.02 + sw, hdx - 0.26, sy + 0.12 + sw); g.lineTo(hdx - 0.21, sy + 0.17 + sw); g.quadraticCurveTo(hdx - 0.2, sy + 0.06, hdx - 0.06, sy); g.closePath(); }); }
   D.shape(g, P.skin, HLW, () => g.ellipse(hdx, hdy, 0.17, 0.2, 0, 0, Math.PI * 2));
   D.poly(g, [[hdx + 0.15, hdy - 0.03], [hdx + 0.23, hdy + 0.06], [hdx + 0.15, hdy + 0.08]], P.skin, HLW * 0.8);
   D.shape(g, P.skin, HLW * 0.8, () => g.ellipse(hdx - 0.03, hdy + 0.02, 0.04, 0.055, 0, 0, Math.PI * 2));
   D.line(g, hdx + 0.1, hdy - 0.02, hdx + 0.1, hdy + 0.03, 0.032);
   D.line(g, hdx + 0.05, hdy - 0.085, hdx + 0.15, hdy - 0.075, 0.03);
   D.line(g, hdx + 0.09, hdy + 0.125, hdx + 0.15, hdy + 0.118, 0.02);
-  D.shape(g, INK, HLW, () => { g.moveTo(hdx + 0.14, hdy - 0.1); g.lineTo(hdx + 0.23, hdy - 0.21); g.quadraticCurveTo(hdx + 0.14, hdy - 0.31, hdx + 0.01, hdy - 0.26); g.quadraticCurveTo(hdx - 0.19, hdy - 0.26, hdx - 0.2, hdy - 0.01); g.lineTo(hdx - 0.16, hdy + 0.15); g.lineTo(hdx - 0.07, hdy + 0.1); g.lineTo(hdx - 0.07, hdy - 0.05); g.quadraticCurveTo(hdx + 0.04, hdy - 0.11, hdx + 0.14, hdy - 0.1); g.closePath(); });
+  // capelli: calotta morbida con qualche ciuffo sulla fronte e sulla nuca (niente cresta da fumetto)
+  D.shape(g, INK, 0, () => { g.moveTo(hdx + 0.16, hdy - 0.06); g.quadraticCurveTo(hdx + 0.2, hdy - 0.2, hdx + 0.06, hdy - 0.25); g.quadraticCurveTo(hdx - 0.12, hdy - 0.29, hdx - 0.2, hdy - 0.1); g.quadraticCurveTo(hdx - 0.23, hdy + 0.04, hdx - 0.15, hdy + 0.14); g.lineTo(hdx - 0.08, hdy + 0.06); g.quadraticCurveTo(hdx - 0.02, hdy - 0.08, hdx + 0.08, hdy - 0.1); g.lineTo(hdx + 0.12, hdy - 0.04); g.closePath(); });
+  for (const [ax, ay, bx2, by2] of [[0.14, -0.12, 0.21, -0.06], [0.08, -0.2, 0.17, -0.17], [-0.17, 0.05, -0.2, 0.12]]) D.shape(g, INK, 0, () => { g.moveTo(hdx + ax - 0.03, hdy + ay); g.quadraticCurveTo(hdx + (ax + bx2) / 2, hdy + (ay + by2) / 2 - 0.03, hdx + bx2, hdy + by2); g.lineTo(hdx + ax + 0.02, hdy + ay + 0.03); g.closePath(); });
   if (FEMALE) {
-    // coda di cavallo che scende dietro la nuca, elastico corallo
-    D.shape(g, INK, HLW, () => { g.moveTo(hdx - 0.12, hdy - 0.21); g.quadraticCurveTo(hdx - 0.38, hdy - 0.12, hdx - 0.31, hdy + 0.12); g.quadraticCurveTo(hdx - 0.27, sy + 0.06, hdx - 0.37, sy + 0.16); g.quadraticCurveTo(hdx - 0.17, sy + 0.04, hdx - 0.17, hdy + 0.08); g.closePath(); });
-    D.circle(g, hdx - 0.22, hdy - 0.13, 0.045, '#e8604b', HLW * 0.6);
+    // capelli lunghi sciolti dietro le spalle: ondeggiano appena col passo
+    const sw = 0.03 * Math.sin(ph) * amp;
+    D.shape(g, INK, 0, () => { g.moveTo(hdx - 0.02, hdy - 0.26); g.quadraticCurveTo(hdx - 0.3, hdy - 0.2, hdx - 0.27, hdy + 0.1); g.quadraticCurveTo(hdx - 0.25 + sw, sy + 0.08, hdx - 0.27 + sw, sy + 0.2); g.quadraticCurveTo(hdx - 0.16 + sw, sy + 0.17, hdx - 0.12, sy + 0.02); g.lineTo(hdx - 0.08, hdy + 0.06); g.closePath(); });
   }
-  D.line(g, hdx - 0.12, hdy - 0.17, hdx - 0.02, hdy - 0.21, 0.02, STYLE.cobaltMid); D.line(g, hdx + 0.03, hdy - 0.21, hdx + 0.13, hdy - 0.2, 0.02, STYLE.cobaltMid);
   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
-  if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(hdx + 0.15, hdy + 0.2); g.quadraticCurveTo(hdx - 0.02, sy + 0.12, bx + bw * 0.55, by + 0.03); g.stroke();
-  g.strokeStyle = STYLE.person.bionomad || '#9cbc8a'; g.lineWidth = 0.032; g.beginPath(); g.moveTo(hdx + 0.15, hdy + 0.2); g.quadraticCurveTo(hdx - 0.02, sy + 0.12, bx + bw * 0.55, by + 0.03); g.stroke(); }
-  D.poly(g, [[hdx + 0.07, hdy + 0.03], [hdx + 0.22, hdy + 0.02], [hdx + 0.26, hdy + 0.12], [hdx + 0.15, hdy + 0.2], [hdx + 0.06, hdy + 0.14]], STYLE.person.bionomad || '#eef0cf', HLW);
-  D.circle(g, hdx + 0.2, hdy + 0.13, 0.05, '#e3e89c', HLW * 0.9); D.circle(g, hdx + 0.2, hdy + 0.13, 0.018, INK, 0);
+  // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+  // (non attraversa più la teca, niente filo chiaro che sfarfalla)
+  if (!NOPACK) { g.strokeStyle = STYLE.navy; g.lineWidth = 0.045; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.12, hdy + 0.22); g.bezierCurveTo(hdx - 0.04, sy + 0.05, sx - 0.12, sy + 0.32, bx + bw * 0.98, by + bh * 0.8); g.stroke(); }
+  // maschera del BIONOMAD: respiratore a muso che sporge dal viso, chiaro sulla sagoma scura così si
+  // riconosce subito. Bordo in ombra, lato in luce, tre prese d'aria e la cinghia sopra l'orecchio
+  const mask = () => { g.moveTo(hdx + 0.04, hdy - 0.005); g.quadraticCurveTo(hdx + 0.2, hdy - 0.05, hdx + 0.29, hdy + 0.07); g.quadraticCurveTo(hdx + 0.31, hdy + 0.17, hdx + 0.24, hdy + 0.22); g.quadraticCurveTo(hdx + 0.1, hdy + 0.25, hdx + 0.04, hdy + 0.17); g.quadraticCurveTo(hdx + 0.0, hdy + 0.08, hdx + 0.04, hdy - 0.005); };
+  D.shape(g, GLOW_DIM, 0, mask);
+  g.strokeStyle = STYLE.yellow; g.lineWidth = 0.018; g.lineCap = 'round'; g.beginPath(); g.moveTo(hdx + 0.09, hdy + 0.015); g.quadraticCurveTo(hdx + 0.21, hdy - 0.02, hdx + 0.27, hdy + 0.07); g.stroke();
+  D.shape(g, GLOW_HALF, 0, () => { g.moveTo(hdx + 0.04, hdy + 0.17); g.quadraticCurveTo(hdx + 0.12, hdy + 0.245, hdx + 0.24, hdy + 0.22); g.quadraticCurveTo(hdx + 0.14, hdy + 0.21, hdx + 0.07, hdy + 0.15); g.closePath(); });
+  for (let k = 0; k < 3; k++) D.line(g, hdx + 0.15 + k * 0.035, hdy + 0.1 + k * 0.012, hdx + 0.17 + k * 0.035, hdy + 0.19 - k * 0.008, 0.016, INK);
+  D.line(g, hdx + 0.05, hdy + 0.02, hdx - 0.14, hdy - 0.05, 0.03, GLOW_HALF);
+  D.line(g, hdx + 0.05, hdy + 0.16, hdx - 0.12, hdy + 0.12, 0.026, GLOW_HALF);
+  // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
   // cinghia sopra la spalla, poi il braccio vicino
   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
   arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
@@ -1550,16 +1696,15 @@ function drawBack(g) {
   if (FEMALE) { D.shape(g, INK, HLW, () => { g.moveTo(cx - 0.18, hdy + 0.02); g.lineTo(cx - 0.21, sy + 0.14); g.quadraticCurveTo(cx, sy + 0.24, cx + 0.21, sy + 0.14); g.lineTo(cx + 0.18, hdy + 0.02); g.closePath(); }); D.rect(g, cx - 0.09, hdy + 0.06, 0.18, 0.05, '#e8604b', HLW * 0.6); }
   D.line(g, cx - 0.08, hdy - 0.15, cx - 0.02, hdy - 0.05, 0.02, STYLE.cobaltMid); D.line(g, cx + 0.05, hdy - 0.17, cx + 0.1, hdy - 0.08, 0.02, STYLE.cobaltMid);
   const bx = cx - 0.22, by = sy + 0.04, bw = 0.44, bh = 0.58;
+  if (NOPACK) return;   // zaino posato sull'hub: di schiena si vede solo la giacca
   for (const s of [-1, 1]) D.line(g, cx + s * 0.16, by + 0.04, cx + s * 0.2, sy - 0.03, 0.05);
   // elastico della maschera dietro la testa e tubo che scende dal lato
   D.line(g, cx - 0.17, hdy + 0.04, cx + 0.17, hdy + 0.06, 0.026, '#eef0cf');
   g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.24, sy, cx + 0.08, by + 0.03); g.stroke();
-  g.strokeStyle = STYLE.person.bionomad || '#9cbc8a'; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.24, sy, cx + 0.08, by + 0.03); g.stroke();
-  rrect(g, bx, by, bw, bh, 0.1, P.backpack);
-  D.shape(g, INK, HLW, () => { g.moveTo(bx, by + 0.2); g.lineTo(bx, by + 0.1); g.quadraticCurveTo(bx, by, bx + 0.1, by); g.lineTo(bx + bw - 0.1, by); g.quadraticCurveTo(bx + bw, by, bx + bw, by + 0.1); g.lineTo(bx + bw, by + 0.2); g.quadraticCurveTo(cx, by + 0.27, bx, by + 0.2); g.closePath(); });
-  rrect(g, cx - 0.15, by + 0.3, 0.3, 0.22, 0.05, P.pocket);
-  for (const s of [-1, 1]) D.rect(g, cx + s * 0.1 - 0.035, by + 0.2, 0.07, 0.05, STYLE.cream, HLW * 0.6);
-  D.line(g, cx - 0.1, by + 0.41, cx + 0.1, by + 0.41, 0.018);
+  g.strokeStyle = STYLE.cobaltMid; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.24, sy, cx + 0.08, by + 0.03); g.stroke();
+  rrect(g, bx, by + bh * 0.7, bw, bh * 0.3, 0.06, P.backpack);
+  terrarium(g, bx - 0.03, by - 0.2, bw + 0.06, bh * 0.7 + 0.22, { plants3d: true });
+  D.line(g, cx - 0.1, by + bh * 0.85, cx + 0.1, by + bh * 0.85, 0.018, STYLE.cobaltMid);
 }
 // di spalle, inquadratura sullo zaino (come nel prototipo) durante le azioni: sullo zaino si vede
 // cosa succede quando il giocatore usa i comandi (o: water, air, light 0..1, tempC, tempOk,
@@ -1583,30 +1728,43 @@ function drawBackCare(g, o) {
   const bw = 0.5, bh = 0.66, bx = cx - bw / 2, by = sy + 0.0;
   for (const s of [-1, 1]) D.line(g, cx + s * 0.18, by + 0.04, cx + s * 0.2, sy - 0.03, 0.05);
   g.strokeStyle = INK; g.lineWidth = 0.06; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
-  g.strokeStyle = STYLE.person.bionomad || '#9cbc8a'; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
-  rrect(g, bx, by, bw, bh, 0.08, P.backpack);
-  // finestra di vetro con la pianta; in alto la striscia della lampada
-  const wx = bx + 0.05, wy = by + 0.07, ww = bw - 0.1, wh = 0.32;
+  g.strokeStyle = STYLE.cobaltMid; g.lineWidth = 0.032; g.beginPath(); g.moveTo(cx + 0.17, hdy + 0.12); g.quadraticCurveTo(cx + 0.26, sy - 0.04, cx + 0.12, by + 0.02); g.stroke();
+  rrect(g, bx, by + 0.36, bw, bh - 0.36, 0.06, P.backpack);
+  // teca trasparente con l'ecosistema; la luce della lampada la accende da dentro
+  const wx = bx, wy = by - 0.1, ww = bw, wh = 0.48;
   const lit = o.light > 0.08;
-  D.rect(g, wx, wy, ww, wh, lit ? '#e3e89c' : '#18443a', HLW);
-  if (lit) for (let i = 0; i < 4; i++) { const lx = wx + 0.05 + i * (ww - 0.1) / 3; D.poly(g, [[lx - 0.015, wy + 0.04], [lx + 0.015, wy + 0.04], [lx + 0.05 * o.light, wy + 0.04 + 0.2 * o.light], [lx - 0.05 * o.light, wy + 0.04 + 0.2 * o.light]], '#eef0cf', 0); }
-  D.rect(g, wx + 0.02, wy + 0.01, ww - 0.04, 0.035, lit ? '#eef0cf' : '#2f6b58', HLW * 0.6);
-  // terra: più scura quando è bagnata; foglie che si piegano se l'aria è viziata
-  D.rect(g, wx + 0.01, wy + wh - 0.07, ww - 0.02, 0.07, o.water > 0.4 ? '#10342b' : '#5d9478', HLW * 0.5);
-  const lean = o.air < 0.4 ? 0.35 : 0;
-  for (const [lx, h, a] of [[0.06, 0.15, -0.5], [0.13, 0.2, -0.15], [0.2, 0.18, 0.25], [0.28, 0.14, 0.6]]) {
-    const x0 = wx + lx + 0.02, y0 = wy + wh - 0.07;
-    D.shape(g, lit ? '#2f6b58' : '#9cbc8a', HLW * 0.6, () => { g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.sin(a + lean) * h * 0.9 - 0.03, y0 - h * 0.6, x0 + Math.sin(a + lean) * h, y0 - h); g.quadraticCurveTo(x0 + Math.sin(a + lean) * h * 0.4 + 0.04, y0 - h * 0.5, x0, y0); g.closePath(); });
+  // la ventola muove le foglie: più aria, più ondeggiano
+  terrarium(g, wx, wy, ww, wh, { ph: o.t * (o.venting ? 7 : 2), amp: o.venting ? 2.4 : 0.5, lit: o.light, water: o.water, lean: o.air < 0.4 ? 0.35 : 0, dust: o.air < 0.5 && !o.venting, plants3d: true });
+  g.save(); g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx, wy + ww / 2); g.arc(wx + ww / 2, wy + ww / 2, ww / 2, Math.PI, 0); g.lineTo(wx + ww, wy + wh); g.closePath(); g.clip();
+  // LUCE: lampada in alto nella teca, i raggi scendono e si allargano con l'intensità
+  D.fill(g, INK, wx + ww * 0.25, wy + 0.035, ww * 0.5, 0.018);
+  if (lit) for (let i = 0; i < 5; i++) { const lx = wx + ww * (0.3 + i * 0.1), sp = 0.06 * o.light; g.globalAlpha = 0.5; D.poly(g, [[lx - 0.006, wy + 0.055], [lx + 0.006, wy + 0.055], [lx + sp, wy + 0.055 + 0.3 * o.light], [lx - sp, wy + 0.055 + 0.3 * o.light]], STYLE.yellow, 0); g.globalAlpha = 1; }
+  // ACQUA: barra con gli ugelli, gocce scure in controluce e schizzi sul terriccio
+  const soilY = wy + wh * 0.8;
+  D.line(g, wx + 0.04, wy + 0.2, wx + ww - 0.04, wy + 0.2, 0.012, INK);
+  for (let k = 0; k < 6; k++) D.circle(g, wx + 0.07 + k * (ww - 0.14) / 5, wy + 0.207, 0.008, INK, 0);
+  if (o.irrigating || o.tap) for (let i = 0; i < 18; i++) {
+    const col = i % 6, ph = (o.t * 2.2 + i * 0.37) % 1, dx = wx + 0.07 + col * (ww - 0.14) / 5 + Math.sin(i * 3.1) * 0.006, dy = wy + 0.215 + ph * (soilY - wy - 0.215);
+    D.shape(g, INK, 0, () => { g.moveTo(dx, dy - 0.016); g.quadraticCurveTo(dx + 0.008, dy, dx, dy + 0.007); g.quadraticCurveTo(dx - 0.008, dy, dx, dy - 0.016); });
+    if (ph > 0.85) { const r = (ph - 0.85) / 0.15 * 0.025; g.strokeStyle = INK; g.lineWidth = 0.004; g.beginPath(); g.ellipse(dx, soilY - 0.004, r, r * 0.3, 0, Math.PI, 0); g.stroke(); }
   }
-  // irrigazione: barra con gli ugelli e acqua che scende
-  D.line(g, wx + 0.03, wy + 0.07, wx + ww - 0.03, wy + 0.07, 0.014, INK);
-  if (o.irrigating) for (let i = 0; i < 12; i++) { const dx = wx + 0.04 + (i % 6) * (ww - 0.08) / 5, dy = wy + 0.08 + ((o.t * 1.8 + i * 0.37) % 1) * (wh - 0.16); D.shape(g, '#eef0cf', HLW * 0.4, () => g.ellipse(dx, dy, 0.009, 0.02, 0, 0, Math.PI * 2)); }
-  // aria viziata: polvere nel vetro; con la ventola le righe dell'aria la portano via
-  if (o.air < 0.5) for (let i = 0; i < 14; i++) D.circle(g, wx + 0.03 + (i * 0.113) % (ww - 0.06), wy + 0.1 + (i * 0.067) % (wh - 0.2), 0.007, INK, 0);
-  if (o.venting) for (let i = 0; i < 4; i++) { const yy = wy + 0.1 + i * 0.045, sh = (o.t * 1.6 + i * 0.27) % 1; D.line(g, wx + 0.02 + sh * (ww - 0.12), yy, wx + 0.1 + sh * (ww - 0.12), yy, 0.01, '#eef0cf'); }
-  D.line(g, wx + 0.03, wy + 0.06, wx + 0.07, wy + 0.04, HLW * 0.7, '#eef0cf');
+  // ARIA: correnti che attraversano la teca e portano via la polvere
+  if (o.venting || o.hold) for (let i = 0; i < 6; i++) {
+    const yy = wy + 0.1 + i * 0.05, sh = (o.t * 1.4 + i * 0.23) % 1, x1 = wx - 0.05 + sh * (ww + 0.1);
+    g.strokeStyle = GLOW_HALF; g.lineWidth = 0.007; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x1 - 0.09, yy); g.bezierCurveTo(x1 - 0.06, yy - 0.02, x1 - 0.03, yy + 0.02, x1, yy); g.stroke();
+    D.circle(g, x1 + 0.02, yy + Math.sin(o.t * 6 + i) * 0.01, 0.005, INK, 0);
+  }
+  // TEMPERATURA: fuori range l'aria trema (onde di calore che salgono)
+  if (o.tempOk === false) for (let i = 0; i < 4; i++) {
+    const bx0 = wx + ww * (0.2 + i * 0.2), ph = (o.t * 0.8 + i * 0.25) % 1, yy = soilY - ph * (soilY - wy - 0.1);
+    g.strokeStyle = GLOW_HALF; g.lineWidth = 0.006; g.beginPath();
+    for (let k = 0; k <= 8; k++) { const yk = yy - k * 0.012; g.lineTo(bx0 + Math.sin(k * 1.3 + o.t * 8) * 0.008, yk); }
+    g.stroke();
+  }
+  g.restore();
   // display della temperatura
-  const dy0 = wy + wh + 0.04;
+  const dy0 = by + 0.43;
   D.rect(g, bx + 0.06, dy0, bw - 0.24, 0.1, INK, HLW * 0.6);
   g.fillStyle = o.tempOk ? '#e3e89c' : '#ff6b5a'; g.font = '700 0.075px Archivo, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(`${(o.tempC ?? 21).toFixed(1)}°`, bx + 0.06 + (bw - 0.24) / 2, dy0 + 0.052);
@@ -1635,7 +1793,7 @@ function drawBackCare(g, o) {
 }
 // disegno della cura ridisegnato al volo (12 volte al secondo, il tratto "vibra" come nel prototipo)
 const careCv = document.createElement('canvas');
-const CARE_PPU = 170;
+const CARE_PPU = 320;   // teca nitida anche da vicino
 careCv.width = Math.round(1.4 * CARE_PPU); careCv.height = Math.round(2.6 * CARE_PPU);
 const careTex = new THREE.CanvasTexture(careCv); careTex.colorSpace = THREE.SRGBColorSpace;
 function paintCare(o) {
@@ -1646,9 +1804,12 @@ function paintCare(o) {
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = LW;
   const L = STYLE.lines, keep = { ...L };
   Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 });
-  withBlue(() => drawBackCare(g, o));
+  // stesso seme a ogni ridisegno: contorni e grana restano fermi (niente tratto che "frigge" di spalle)
+  const keepR = inkR; inkR = mulberry32(9137);
+  withLines(() => withBlue(() => drawBackCare(g, o)));
   Object.assign(L, keep);
-  printify(g0, careCv.width, careCv.height, CARE_PPU);
+  printify(g0, careCv.width, careCv.height, CARE_PPU, true);
+  inkR = keepR;
   careTex.needsUpdate = true;
 }
 
@@ -1663,24 +1824,113 @@ function makeHero() {
   const idle = [frame(g => drawSide(g, 0, false))];
   const back = [frame(g => drawBack(g))];
   Object.assign(L, keep);
-  const mat = new THREE.MeshBasicMaterial({ map: idle[0], alphaTest: 0.5, side: THREE.DoubleSide });
+  // fog: false — il personaggio è il punto focale: sagoma netta e teca accesa anche nello smog fitto
+  const mat = new THREE.MeshBasicMaterial({ map: idle[0], alphaTest: 0.5, side: THREE.DoubleSide, fog: false });
   const root = new THREE.Group(), flip = new THREE.Group(); root.add(flip);
   const sprite = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), mat); sprite.position.y = HERO_H / 2 - 0.05; flip.add(sprite);
   const pack = new THREE.Object3D(); pack.position.set(0, 1.37, 0.02); root.add(pack);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), flat(INK)); shadow.rotation.x = -Math.PI / 2; shadow.scale.x = 1.3; shadow.position.y = 0.025; root.add(shadow);
   return { root, flip, sprite, mat, walk, settle, idle, back, pack };
 }
-const hero = withBlue(makeHero); hero.root.scale.setScalar(1.12); scene.add(hero.root);
+const hero = withLines(() => withBlue(makeHero)); hero.root.scale.setScalar(1.12); scene.add(hero.root);
 // controluce dietro al personaggio: un alone tenue che stacca la sagoma dai palazzi scuri
 // (il punto focale della scena resta sempre leggibile, anche nello smog di Delhi)
 {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(247,240,237,1)'); gr.addColorStop(0.45, 'rgba(247,240,237,0.35)'); gr.addColorStop(1, 'rgba(247,240,237,0)');
+  gr.addColorStop(0, 'rgba(247,240,237,1)'); gr.addColorStop(0.3, 'rgba(247,240,237,0.5)'); gr.addColorStop(0.65, 'rgba(247,240,237,0.12)'); gr.addColorStop(1, 'rgba(247,240,237,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  halo.position.set(0, 1.35, -0.25); halo.renderOrder = 1; hero.root.add(halo);
+  // controluce: un velo verticale che svanisce verso il basso (non taglia il pavimento)
+  // texture quadrata con il gradiente tutto dentro: stirata sul piano diventa un'ellisse morbida, senza bordi
+  const vc = document.createElement('canvas'); vc.width = 128; vc.height = 128;
+  const vg = vc.getContext('2d'), vr = vg.createRadialGradient(64, 56, 2, 64, 60, 62);
+  vr.addColorStop(0, 'rgba(247,240,237,0.9)'); vr.addColorStop(0.5, 'rgba(247,240,237,0.25)'); vr.addColorStop(1, 'rgba(247,240,237,0)');
+  vg.fillStyle = vr; vg.fillRect(0, 0, 128, 128);
+  vg.globalCompositeOperation = 'destination-in';
+  const fade = vg.createLinearGradient(0, 0, 0, 128);   // sfuma anche in alto e in basso fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.25, 'rgba(0,0,0,1)'); fade.addColorStop(0.7, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+  vg.fillStyle = fade; vg.fillRect(0, 0, 128, 128);
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(vc), transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  halo.position.set(0, 1.85, -0.3); halo.renderOrder = 1; hero.root.add(halo);
+  // pozza di luce morbida ai piedi: la teca illumina il marciapiede, bordi che sfumano nel buio
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.03, 0.1); pool.renderOrder = 1; hero.root.add(pool);
+  hero.halo = halo; hero.pool = pool;
+  // niente alone attorno allo zaino (richiesta di Sere): la teca è accesa da sola
+  hero.packGlow = null;
 }
+
+/* ===== piante 3D della teca: geometria vera (non disegnata), illuminata dalla luce interna =====
+   foglie piegate lungo la nervatura, felci con foglioline orientate nello spazio, muschio a cuscinetti.
+   Ondeggiano e il ciuffo ruota appena: si vede il volume (effetto 2.5D/3D, non un disegno piatto). */
+const hubPlants = [];
+const PLANT_COL = { base: new THREE.Color('#0f1a22'), mid: new THREE.Color('#355a74'), tip: new THREE.Color('#8fa9bb'), moss: new THREE.Color('#1c2b39'), soil: new THREE.Color('#0b1218') };
+function leafGeo(len, wid, fold = 0.35, bend = 0.25, nV = 9, nU = 4) {
+  const pos = [], col = [], idx = [], c = new THREE.Color();
+  for (let j = 0; j <= nV; j++) {
+    const v = j / nV, hw = wid * Math.sin(Math.PI * Math.min(1, v ** 0.75)) * (1 - 0.2 * v);
+    for (let i = 0; i <= nU; i++) {
+      const u = i / nU * 2 - 1, x = u * hw;
+      // piega a V lungo la nervatura + la foglia si curva all'indietro verso la punta
+      const z = Math.abs(x) * fold - bend * len * v * v;
+      pos.push(x, len * v, z);
+      c.copy(PLANT_COL.base).lerp(PLANT_COL.mid, Math.min(1, v * 1.4)).lerp(PLANT_COL.tip, Math.max(0, v - 0.55) * 1.2 + Math.abs(u) * 0.12);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let j = 0; j < nV; j++) for (let i = 0; i < nU; i++) { const a = j * (nU + 1) + i, b = a + nU + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const plantMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
+function plants3D(k = 1) {
+  const root = new THREE.Group(), sway = [], mat = plantMat();
+  const stemMat = new THREE.MeshLambertMaterial({ color: PLANT_COL.base, fog: false });
+  // ogni pianta è un perno alla base: ruotandolo ondeggia tutta
+  const pivot = (x, z, yaw, ph) => { const p = new THREE.Group(); p.position.set(x * k, 0, z * k); p.rotation.y = yaw; root.add(p); sway.push({ p, ph, rz: 0, rx: 0 }); return p; };
+  const leaf = (p, len, wid, tilt, roll = 0, fold, bend) => { const m = new THREE.Mesh(leafGeo(len * k, wid * k, fold, bend), mat); m.rotation.set(-tilt, roll, 0, 'YXZ'); p.add(m); return m; };
+  // felce: stelo curvo con foglioline alterne che si accorciano verso la punta
+  const fern = (x, z, yaw, len, lean, n, ph) => {
+    const p = pivot(x, z, yaw, ph);
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, len * 0.55 * k, 0), new THREE.Vector3(Math.sin(lean) * len * 0.5 * k, len * k, -0.04 * k));
+    p.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.006 * k, 5, false), stemMat));
+    for (let i = 1; i <= n; i++) {
+      const t = i / (n + 1), at = curve.getPoint(t), l = len * 0.3 * (1 - t * 0.7);
+      for (const sd of [-1, 1]) {
+        const m = new THREE.Mesh(leafGeo(l * k, 0.016 * k * (1 - t * 0.4), 0.5, 0.18, 6, 2), mat);
+        m.position.copy(at); m.rotation.set(0.35 * sd, sd * 0.5, sd * (1.15 - t * 0.3), 'YXZ'); p.add(m);
+      }
+    }
+    const tip = new THREE.Mesh(leafGeo(len * 0.12 * k, 0.014 * k, 0.4, 0.1, 5, 2), mat); tip.position.copy(curve.getPoint(1)); tip.rotation.z = -lean; p.add(tip);
+  };
+  // foglie larghe (a cuore), orientate in profondità: una verso chi guarda, una di tre quarti
+  const broad = (x, z, yaw, len, wid, tilt, ph, n = 1) => { const p = pivot(x, z, yaw, ph); for (let i = 0; i < n; i++) leaf(p, len * (1 - i * 0.25), wid, tilt + i * 0.5, (i - (n - 1) / 2) * 1.1, 0.45, 0.3); };
+  fern(-0.12, -0.04, 0.3, 0.36, 0.25, 8, 0);
+  fern(0.14, -0.06, -0.6, 0.3, -0.35, 7, 1.7);
+  broad(0.06, 0.03, 0.2, 0.3, 0.1, 0.3, 0.8, 2);
+  broad(-0.15, 0.05, -0.9, 0.22, 0.075, 0.5, 2.4, 1);
+  broad(0.18, 0.06, 0.9, 0.17, 0.06, 0.25, 3.1, 2);
+  // germoglio al centro
+  { const p = pivot(-0.02, 0.07, 0, 4); p.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004 * k, 0.006 * k, 0.09 * k, 5).translate(0, 0.045 * k, 0), stemMat));
+    for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022 * k, 10, 6), mat); m.scale.set(1.4, 0.35, 0.9); m.position.set(sd * 0.022 * k, 0.09 * k, 0); m.rotation.z = sd * -0.5; p.add(m); } }
+  // muschio: cuscinetti morbidi sulla terra
+  const mossMat = new THREE.MeshLambertMaterial({ color: PLANT_COL.moss, fog: false });
+  for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.045 * k, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mossMat); m.scale.set(1 + (i % 3) * 0.35, 0.55, 0.8); m.position.set((-0.2 + i * 0.066) * k, -0.004 * k, ((i % 2) * 0.04 - 0.01) * k); root.add(m); }
+  // luce della teca: dall'alto, calda come la lampada; una seconda da davanti per staccare le foglie
+  const top = new THREE.PointLight('#f7f0ed', 2.2, 0, 0); top.position.set(0, 0.42 * k, 0.12 * k); root.add(top);
+  const amb = new THREE.HemisphereLight('#a5b5c2', '#111b24', 0.6); root.add(amb);
+  root.userData = { sway, top, amb, t: Math.random() * 10 };
+  return root;
+}
+// anima le piante: amp = quanto ondeggiano (la ventola le muove di più), lit = luce della lampada
+function swayPlants(pl, dt, amp = 0.5, lit = 1, lean = 0) {
+  const u = pl.userData; u.t += dt;
+  for (const s of u.sway) { s.p.rotation.z = (Math.sin(u.t * (1.3 + amp) + s.ph) * 0.05 + lean * 0.5) * (0.5 + amp); s.p.rotation.x = Math.sin(u.t * 0.9 + s.ph * 1.7) * 0.03 * (0.5 + amp); }
+  pl.rotation.y = Math.sin(u.t * 0.35) * 0.35;      // il ciuffo gira piano: si vede la profondità
+  u.top.intensity = 0.5 + 2.6 * lit;
+}
+// piante 3D dello zaino indossato (vista di spalle e cura)
+const packPlants = plants3D(1); packPlants.visible = false; hero.flip.add(packPlants);
 
 
 
@@ -1705,12 +1955,13 @@ function bareSet() {
   if (bare) return bare;
   const L = STYLE.lines, keep = { ...L };
   Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true;
-  const frame = (draw) => face(HERO_W, HERO_H, draw, 180, 0).map;
+  const frame = (draw) => withLines(() => face(HERO_W, HERO_H, draw, 180, 0).map);
   withBlue(() => {
     bare = {
       walk: [...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))),
       settle: [0, Math.PI].map((ph) => SETTLE.map((a) => frame((g) => drawSide(g, ph, true, a)))),
       idle: [frame((g) => drawSide(g, 0, false))],
+      back: [frame((g) => drawBack(g))],
     };
   });
   NOPACK = false; Object.assign(L, keep);
@@ -1739,9 +1990,11 @@ function addDecor(list) {
    ===================================================================== */
 const ROOM_W = 30, ROOM_PPM = 1280 / ROOM_W;
 const ROOM_LOOK = {
-  milano: { wall: STYLE.cobaltLight, floor: 'oak', trim: STYLE.cream, sofa: '#e8604b', accent: STYLE.yellow, glass: true },
-  reykjavik: { wall: STYLE.cream, floor: 'planks', trim: STYLE.cobaltMid, sofa: STYLE.cobalt, accent: '#e8604b', planks: true, stove: true },
-  delhi: { wall: STYLE.yellow, floor: 'tiles', trim: STYLE.cobaltDark, sofa: '#e8604b', accent: STYLE.cobalt, fan: true, jaali: true },
+  // interni in stile Limbo: stanze in penombra (pareti e pavimento nei blu scuri), l'unica luce
+  // entra dalle finestre sulla città nello smog
+  milano: { wall: STYLE.cobalt, floor: 'oak', trim: STYLE.cobaltDark, sofa: STYLE.cobaltDark, accent: STYLE.cobaltMid, glass: true },
+  reykjavik: { wall: STYLE.cobalt, floor: 'planks', trim: STYLE.cobaltDark, sofa: STYLE.cobaltDark, accent: STYLE.cobalt, planks: true, stove: true },
+  delhi: { wall: STYLE.cobalt, floor: 'tiles', trim: STYLE.cobaltDark, sofa: STYLE.cobaltDark, accent: STYLE.cobalt, fan: true, jaali: true },
 }[CITY_ID];
 const ROOMS = {};
 // persona di sfondo: stesso disegno del personaggio con altri colori (verde, salvia, crema)
@@ -1758,7 +2011,7 @@ function npcTexture(k) {
   const keep = STYLE.person, L = STYLE.lines, kl = { ...L };
   STYLE.person = { ...keep, ...NPC_LOOKS[k % NPC_LOOKS.length] };
   Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 });
-  NOPACK = true; npcTex[k] = face(HERO_W, HERO_H, (g) => drawSide(g, 0, false), 130, 0).map; NOPACK = false;
+  NOPACK = true; npcTex[k] = withLines(() => face(HERO_W, HERO_H, (g) => drawSide(g, 0, false), 130, 0).map); NOPACK = false;
   Object.assign(L, kl); STYLE.person = keep;
   return npcTex[k];
 }
@@ -1770,31 +2023,140 @@ function addNpc(parent, x, z, k, faceLeft = true) {
   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), flat(INK)); sh.rotation.x = -Math.PI / 2; sh.scale.x = 1.3; sh.position.y = 0.025; root.add(sh);
   parent.add(root); npcs.push(root); return root;
 }
-// città vista dalle finestre: silhouette di edifici sul cielo lime
+// città vista dalle finestre: cielo chiaro, tre file di sagome che si velano con la distanza
+// (lontano = tono medio della luce, vicino = sagome piene), qualche finestra accesa fioca
 const viewPaint = (g, w, h) => {
   D.fill(g, STYLE.yellow, 0, 0, w, h);
-  for (let x = -0.2; x < w; x += R(0.5, 1.1)) { const bh = R(h * 0.25, h * 0.85), bw = R(0.4, 0.9); D.fill(g, pick([STYLE.cobaltLight, STYLE.cobalt, STYLE.cobaltMid]), x, h - bh, bw, bh); for (let y = h - bh + 0.15; y < h - 0.1; y += 0.25) D.fill(g, STYLE.yellow, x + 0.1, y, bw * 0.25, 0.08); }
+  for (let x = -0.3; x < w; x += R(0.35, 0.7)) { const bh = R(h * 0.35, h * 0.95), bw = R(0.3, 0.6); D.fill(g, GLOW_DIM, x, h - bh, bw, bh); if (rand() < 0.3) D.fill(g, GLOW_DIM, x + bw * 0.45, h - bh - 0.35, 0.03, 0.35); }
+  for (let x = -0.2; x < w; x += R(0.5, 1.0)) { const bh = R(h * 0.2, h * 0.6), bw = R(0.45, 0.85); D.fill(g, STYLE.cobaltDark, x, h - bh, bw, bh); for (let y = h - bh + 0.18; y < h - 0.1; y += 0.28) for (let k = 0; k < 2; k++) if (rand() < 0.25) D.fill(g, GLOW_DIM, x + 0.1 + k * bw * 0.45, y, bw * 0.18, 0.08); }
+  D.fill(g, INK, 0, h * 0.9, w, h * 0.1);
+  for (let x = 0; x < w; x += R(0.6, 1.3)) D.fill(g, INK, x, h * 0.82, R(0.3, 0.7), h * 0.1);
 };
+const roomBeamTex = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(247,240,237,0)'); g.addColorStop(0.18, 'rgba(247,240,237,0.75)'); g.addColorStop(1, 'rgba(247,240,237,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+  const s2 = x.createLinearGradient(0, 0, 64, 0); s2.addColorStop(0, 'rgba(0,0,0,1)'); s2.addColorStop(0.35, 'rgba(0,0,0,0)'); s2.addColorStop(0.65, 'rgba(0,0,0,0)'); s2.addColorStop(1, 'rgba(0,0,0,1)');
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = s2; x.fillRect(0, 0, 64, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const roomShadeTex = (() => {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 128; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(17,27,36,0.7)'); g.addColorStop(0.35, 'rgba(17,27,36,0)'); g.addColorStop(0.7, 'rgba(17,27,36,0)'); g.addColorStop(1, 'rgba(17,27,36,0.85)');
+  x.fillStyle = g; x.fillRect(0, 0, 8, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const roomPoolTex = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(247,240,237,0.9)'); g.addColorStop(1, 'rgba(247,240,237,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+// veduta fotografica per l'ufficio: card_<città>.jpg in toni minerali, con nebbia che sale dal basso
+function officePhotoView(g, wins, z) {
+  const minX = Math.min(...wins.map((w) => w[0])), maxX = Math.max(...wins.map((w) => w[0] + w[2]));
+  const span = maxX - minX, top = Math.max(...wins.map((w) => w[1] + w[3])), bot = Math.min(...wins.map((w) => w[1]));
+  const img = new Image();
+  img.onload = () => {
+    // la foto filtrata una volta sola; poi ogni vetro ne inquadra un pezzo diverso (stessa città,
+    // edifici diversi: a sinistra i palazzi, al centro il monumento, a destra la via)
+    const W = img.width * 3, H = img.height * 3;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const q = c.getContext('2d', { willReadFrequently: true });
+    q.drawImage(img, 0, 0, W, H);
+    const im = q.getImageData(0, 0, W, H), d = im.data;
+    const INKc = hexRGB('#111b24'), MIDc = hexRGB('#2b3b4a'), FOGc = hexRGB('#c9d0d6'), MINc = hexRGB('#f7f0ed');
+    for (let y = 0; y < H; y++) {
+      const fy = y / H, fog = Math.max(0, (fy - 0.5) / 0.5) * 0.25;
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+        const t0 = Math.max(0, Math.min(1, (L - 0.18) / 0.55)), t = t0 * t0 * (3 - 2 * t0);
+        for (let j = 0; j < 3; j++) {
+          // ombre → inchiostro, mezzitoni → blu, luci → nebbia/minerale: foto vera, palette del gioco
+          let v = t < 0.5 ? INKc[j] + (MIDc[j] - INKc[j]) * (t / 0.5) : MIDc[j] + (FOGc[j] - MIDc[j]) * ((t - 0.5) / 0.5);
+          if (t > 0.85) v += (MINc[j] - v) * ((t - 0.85) / 0.15);
+          d[i + j] = v + (FOGc[j] - v) * fog;
+        }
+      }
+    }
+    q.putImageData(im, 0, 0);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
+    const n = wins.length;
+    wins.forEach(([wx, wy, ww, wh], i) => {
+      const t = tex.clone(); t.needsUpdate = true;
+      // un solo monumento (al centro della foto) e solo in una finestra: le altre mostrano i palazzi
+      // ai lati della stessa via, così la città è la stessa ma gli edifici non si ripetono
+      // (le prime finestre: palazzo del bordo destro della foto, specchiato, così sembra un altro edificio)
+      const last = i === n - 1, cw = n > 1 ? (last ? 0.58 : 0.3) : 1, ch = Math.min(1, cw * (W / H) / (ww / wh) * 1.3);
+      if (n > 1 && !last) {
+        // ogni finestra un ritaglio diverso dei bordi della foto: bordo destro specchiato, bordo sinistro, bordo destro
+        const k = i % 3; t.repeat.set(k === 0 ? -cw : cw, 0.8); t.offset.set(k === 0 ? 1 : k === 1 ? 0 : 1 - cw, 0.12);
+      }
+      else { t.repeat.set(cw, ch); t.offset.set(n > 1 ? 0.42 : 0, Math.min(1 - ch, 0.3)); }
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({ map: t, fog: false }));
+      m.position.set(wx + ww / 2, wy + wh / 2, z); g.add(m);
+      // montante centrale del vetro
+      const mu = new THREE.Mesh(new THREE.PlaneGeometry(0.06, wh), new THREE.MeshBasicMaterial({ color: '#111b24', fog: false }));
+      mu.position.set(wx + ww / 2, wy + wh / 2, z + 0.004); g.add(mu);
+    });
+  };
+  img.src = new URL(`../assets/o25/card_${CITY_ID}.jpg`, import.meta.url).href;
+}
+// teca dell'Home Hub (riferimento di Sere): vetro squadrato, bonsai, luce dall'alto, basamento con comandi
+function hubCase(q, w, h) {
+  const B = STYLE.yellow, base = h * 0.36, cy = h - base;                 // cy: piano del basamento
+  // basamento: blocco scuro con il pannello e i comandi accesi
+  D.fill(q, STYLE.navy, w * 0.04, cy, w * 0.92, base);
+  D.fill(q, INK, w * 0.04, cy, w * 0.92, h * 0.025);
+  D.fill(q, STYLE.cobaltDark, w * 0.3, cy + base * 0.18, w * 0.4, base * 0.62);
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D.circle(q, w * (0.36 + k * 0.093), cy + base * (0.32 + r * 0.17), w * 0.016, r === 0 ? B : GLOW_DIM, 0);
+  D.fill(q, B, w * 0.37, cy + base * 0.2, w * 0.1, base * 0.06); D.fill(q, B, w * 0.53, cy + base * 0.2, w * 0.1, base * 0.06);
+  // vetro: luce piena in alto, più velata in basso (profondità)
+  const gx = w * 0.06, gw = w * 0.88, gy = h * 0.02, gh = cy - gy;
+  D.fill(q, B, gx, gy, gw, gh);
+  D.fill(q, GLOW_DIM, gx, gy + gh * 0.72, gw, gh * 0.28);
+  // barra di luce e tubi sottili sul soffitto della teca
+  D.fill(q, INK, gx, gy, gw, gh * 0.05);
+  q.strokeStyle = GLOW_DIM; q.lineWidth = w * 0.008;
+  for (let k = 0; k < 3; k++) { q.beginPath(); q.moveTo(gx + gw * 0.1, gy + gh * (0.1 + k * 0.035)); q.lineTo(gx + gw * 0.9, gy + gh * (0.1 + k * 0.035)); q.stroke(); }
+  // bonsai: vaso basso, tronco che si torce, chiome a nuvola
+  const px = w / 2, py = cy - gh * 0.04;
+  D.shape(q, INK, 0, () => { q.moveTo(px - w * 0.26, py - gh * 0.1); q.lineTo(px + w * 0.26, py - gh * 0.1); q.lineTo(px + w * 0.22, py); q.lineTo(px - w * 0.22, py); q.closePath(); });
+  D.shape(q, INK, 0, () => { q.moveTo(px - w * 0.05, py - gh * 0.1); q.bezierCurveTo(px - w * 0.02, py - gh * 0.3, px + w * 0.12, py - gh * 0.35, px + w * 0.02, py - gh * 0.48); q.bezierCurveTo(px - w * 0.06, py - gh * 0.56, px - w * 0.02, py - gh * 0.62, px + w * 0.01, py - gh * 0.66); q.lineTo(px + w * 0.035, py - gh * 0.65); q.bezierCurveTo(px + w * 0.02, py - gh * 0.6, px + w * 0.0, py - gh * 0.55, px + w * 0.07, py - gh * 0.47); q.bezierCurveTo(px + w * 0.16, py - gh * 0.36, px + w * 0.05, py - gh * 0.28, px + w * 0.06, py - gh * 0.1); q.closePath(); });
+  // rami
+  q.strokeStyle = INK; q.lineWidth = w * 0.02; q.lineCap = 'round';
+  for (const [x1, y1, x2, y2] of [[0.03, 0.45, -0.25, 0.42], [0.04, 0.4, 0.27, 0.36], [0.02, 0.57, -0.17, 0.62], [0.03, 0.6, 0.2, 0.66]]) { q.beginPath(); q.moveTo(px + w * x1, py - gh * y1); q.quadraticCurveTo(px + w * (x1 + x2) / 2, py - gh * (Math.max(y1, y2) + 0.04), px + w * x2, py - gh * y2); q.stroke(); }
+  // chiome: nuvole di foglie piatte sotto, gonfie sopra
+  const pad = (cx, cy2, rw, rh) => { for (let k = 0; k < 7; k++) { const a = k / 6 * Math.PI; D.shape(q, INK, 0, () => q.ellipse(px + w * cx + Math.cos(a) * w * rw * 0.7, py - gh * cy2 - Math.sin(a) * gh * rh * 0.6, w * rw * 0.38, gh * rh * 0.55, 0, 0, Math.PI * 2)); } D.fill(q, INK, px + w * (cx - rw * 0.95), py - gh * cy2 - gh * rh * 0.1, w * rw * 1.9, gh * rh * 0.3); };
+  pad(-0.25, 0.44, 0.14, 0.07); pad(0.27, 0.38, 0.13, 0.07); pad(-0.17, 0.64, 0.12, 0.065); pad(0.2, 0.68, 0.12, 0.065); pad(0.02, 0.73, 0.15, 0.08);
+  // telaio del vetro: montanti sottili, riflesso verticale
+  for (const fx of [gx, gx + gw - w * 0.02]) D.fill(q, INK, fx, gy, w * 0.02, gh);
+  D.fill(q, STYLE.cream, gx + gw * 0.08, gy + gh * 0.12, w * 0.012, gh * 0.55);
+}
 function buildRoom(kind) {
-  const base = { home: 300, office: 360, bus: 420 }[kind];
+  const base = { home: 300, office: 360, bus: 420, mensa: 480 }[kind];
   const x0 = base, x1 = base + ROOM_W, cxr = base + ROOM_W / 2, H = kind === 'bus' ? 3.6 : 5, BACK = kind === 'bus' ? -2.6 : -4.6;
   const g = new THREE.Group(); scene.add(g);
   const at = (px) => x0 + px / ROOM_PPM;
   const lk = ROOM_LOOK;
   // pavimento
   const floorPaint = (q, w, h) => {
-    if (kind === 'bus') { D.fill(q, STYLE.cobaltMid, 0, 0, w, h); for (let x = 0.3; x < w; x += 0.6) D.line(q, x, 0, x, h, LW * 0.4); return; }
-    if (lk.floor === 'tiles') { D.fill(q, STYLE.cream, 0, 0, w, h); for (let x = 0; x < w; x += 0.8) for (let y = 0; y < h; y += 0.8) { D.rect(q, x, y, 0.8, 0.8, null, LW * 0.5); D.poly(q, [[x + 0.4, y + 0.1], [x + 0.7, y + 0.4], [x + 0.4, y + 0.7], [x + 0.1, y + 0.4]], (Math.floor(x / 0.8) + Math.floor(y / 0.8)) % 2 ? '#e8604b' : STYLE.cobalt, LW * 0.4); } return; }
-    D.fill(q, lk.floor === 'planks' ? STYLE.cobaltLight : STYLE.yellow, 0, 0, w, h);
-    for (let y = 0.2; y < h; y += 0.22) { D.line(q, 0, y, w, y, LW * 0.4); for (let x = R(0, 1.2); x < w; x += R(1.2, 2.4)) D.line(q, x, y - 0.22, x, y, LW * 0.4); }
+    // pavimenti scuri: le fughe si leggono appena, la luce la danno le pozze sotto le finestre
+    if (kind === 'bus') { D.fill(q, STYLE.cobaltDark, 0, 0, w, h); for (let x = 0.3; x < w; x += 0.6) D.line(q, x, 0, x, h, LW * 0.3, STYLE.navy); return; }
+    if (lk.floor === 'tiles' || kind === 'mensa') { D.fill(q, STYLE.cobaltDark, 0, 0, w, h); for (let x = 0; x < w; x += 0.8) for (let y = 0; y < h; y += 0.8) { D.rect(q, x, y, 0.8, 0.8, null, LW * 0.3, STYLE.navy); D.poly(q, [[x + 0.4, y + 0.1], [x + 0.7, y + 0.4], [x + 0.4, y + 0.7], [x + 0.1, y + 0.4]], (Math.floor(x / 0.8) + Math.floor(y / 0.8)) % 2 ? STYLE.cobaltMid : STYLE.navy, 0); } return; }
+    D.fill(q, STYLE.cobaltDark, 0, 0, w, h);
+    for (let y = 0.2; y < h; y += 0.22) { D.line(q, 0, y, w, y, LW * 0.3, STYLE.navy); for (let x = R(0, 1.2); x < w; x += R(1.2, 2.4)) D.line(q, x, y - 0.22, x, y, LW * 0.3, STYLE.navy); }
   };
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 2, 9), tiled(6, 6, floorPaint, 40, (ROOM_W + 2) / 6, 9 / 6));
   floor.rotation.x = -Math.PI / 2; floor.position.set(cxr, 0.02, BACK + 4.5); g.add(floor);
   // parete di fondo con le finestre (la città fuori), zoccolo
-  const wins = kind === 'bus' ? [...Array(9)].map((_, i) => [1.2 + i * 3.2, 0.9, 2.6, 1.6]) : kind === 'office' ? [[2, 0.9, 6, 3.4], [9, 0.9, 6, 3.4], [16, 0.9, 6, 3.4]] : [[7, 1.4, 3.2, 2.4], [11.6, 1.4, 3.2, 2.4]];
+  const wins = kind === 'bus' ? [...Array(9)].map((_, i) => [1.2 + i * 3.2, 0.9, 2.6, 1.6]) : kind === 'office' ? [[2, 0.9, 6, 3.4], [9, 0.9, 6, 3.4], [16, 0.9, 6, 3.4]] : kind === 'mensa' ? [[2.5, 2.3, 8.5, 1.9], [12.5, 2.3, 8.5, 1.9]] : [[7, 1.4, 3.2, 2.4], [11.6, 1.4, 3.2, 2.4]];
   const wallPaint = (q, w, h) => {
-    D.fill(q, kind === 'bus' ? STYLE.cream : lk.wall, 0, 0, w, h);
-    if (lk.planks && kind !== 'bus') for (let x = 0.15; x < w; x += 0.3) D.line(q, x, 0, x, h, LW * 0.35, STYLE.cobaltMid);
+    D.fill(q, lk.wall, 0, 0, w, h);
+    // mensa: piastrelle fino a metà parete, la parte alta resta liscia (sotto le finestre a nastro)
+    if (kind === 'mensa') { D.fill(q, STYLE.navy, 0, h - 1.9, w, 1.9); for (let x = 0; x < w; x += 0.3) D.line(q, x, h - 1.9, x, h, LW * 0.3, STYLE.cobaltDark); for (let y = h - 1.9; y < h; y += 0.3) D.line(q, 0, y, w, y, LW * 0.3, STYLE.cobaltDark); D.line(q, 0, h - 1.9, w, h - 1.9, LW * 0.8, lk.trim); }
+    if (lk.planks && kind !== 'bus' && kind !== 'mensa') for (let x = 0.15; x < w; x += 0.3) D.line(q, x, 0, x, h, LW * 0.35, STYLE.cobaltMid);
     for (const [wx, wy, ww, wh] of wins) {
       D.rect(q, wx - 0.08, h - wy - wh - 0.08, ww + 0.16, wh + 0.16, lk.trim, LW);
       q.save(); q.beginPath(); q.rect(wx, h - wy - wh, ww, wh); q.clip(); q.translate(wx, h - wy - wh); viewPaint(q, ww, wh); q.restore();
@@ -1804,25 +2166,57 @@ function buildRoom(kind) {
     }
     D.rect(q, 0, h - 0.25, w, 0.25, lk.trim, LW * 0.6);
   };
-  pbox(g, ROOM_W + 2, H, 0.3, cxr, H / 2, BACK - 0.15, { front: wallPaint, side: lk.trim, top: INK, ppu: 30 });
+  pbox(g, ROOM_W + 2, H, 0.3, cxr, H / 2, BACK - 0.15, { front: wallPaint, side: lk.trim, top: INK, ppu: 30, glow: true });
+  // ufficio: fuori dalle finestre la città vera, una foto filtrata nei toni del gioco (palazzi
+  // scuri, cielo di nebbia chiara). Le finestre sono un'unica veduta che continua da un vetro all'altro
+  if (kind === 'office' || kind === 'mensa') officePhotoView(g, wins.map(([wx, wy, ww, wh]) => [x0 - 1 + wx, wy, ww, wh]), BACK + 0.012);
+  // le finestre sbavano luce nella stanza: alone morbido sulla parete (niente rettangoli piatti)
+  for (const [wx, wy, ww, wh] of wins) {
+    const bloom = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.7, wh * 1.9), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    bloom.position.set(x0 - 1 + wx + ww / 2, wy + wh / 2, BACK + 0.05); g.add(bloom);
+  }
+  // penombra: il buio sale dal pavimento verso la camera, la stanza ha profondità
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W + 2, H), new THREE.MeshBasicMaterial({ map: roomShadeTex, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+  shade.position.set(cxr, H / 2, BACK + 0.08); g.add(shade);
   // pareti di lato e soffitto: la stanza è chiusa, la camera resta dentro
-  for (const sx of [x0 - 1, x1 + 1]) pbox(g, 0.4, H, 9, sx, H / 2, BACK + 4.5, { front: lk.wall, side: (q, w, h) => { D.fill(q, kind === 'bus' ? STYLE.cream : lk.wall, 0, 0, w, h); D.rect(q, 0, h - 0.25, w, 0.25, lk.trim, LW * 0.6); }, ppu: 20 });
+  for (const sx of [x0 - 1, x1 + 1]) pbox(g, 0.4, H, 9, sx, H / 2, BACK + 4.5, { front: lk.wall, side: (q, w, h) => { D.fill(q, lk.wall, 0, 0, w, h); D.rect(q, 0, h - 0.25, w, 0.25, lk.trim, LW * 0.6); }, ppu: 20 });
   pbox(g, ROOM_W + 3, 0.3, 9.5, cxr, H + 0.15, BACK + 4.5, { front: INK, side: INK, top: INK, ppu: 10 });
   // luci al soffitto
-  for (let x = x0 + 3; x < x1; x += 6) pbox(g, 1.6, 0.08, 0.4, x, H - 0.05, BACK + 2.5, { front: STYLE.yellow, side: STYLE.yellow, top: STYLE.yellow, ppu: 20 });
+  for (let x = x0 + 3; x < x1; x += 6) pbox(g, 1.6, 0.08, 0.4, x, H - 0.05, BACK + 2.5, { front: INK, side: INK, top: INK, ppu: 20 });
+  // la luce delle finestre: un fascio che scende nella polvere e una pozza chiara sul pavimento
+  for (const [wx, wy, ww, wh] of wins) {
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.1, H * 1.2), new THREE.MeshBasicMaterial({ map: roomBeamTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    beam.position.set(x0 - 1 + wx + ww / 2, H * 0.45, BACK + 1.6);
+    beam.rotation.x = -0.55;
+    // fasci di luce tolti (richiesta di Sere): resta la pozza sul pavimento
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.5, 3.4), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x0 - 1 + wx + ww / 2, 0.04, BACK + 2.4);
+    g.add(pool);
+  }
   const R0 = { kind, x0, x1, at, g, back: BACK, door: null, hub: null, hubPack: null };
   const plant = (x, z, s = 1) => { pcyl(g, 0.28 * s, 0.22 * s, 0.5 * s, 12, x, 0.25 * s, z, (q, w, h) => { D.fill(q, '#e8604b', 0, 0, w, h); D.line(q, 0, 0.08, w, 0.08, LW * 0.6); }, { ppu: 40 }); for (let i = 0; i < 6; i++) pmesh(g, new THREE.IcosahedronGeometry(R(0.16, 0.26) * s, 0), pick(STYLE.plants), x + R(-0.25, 0.25) * s, (0.65 + R(0, 0.45)) * s, z + R(-0.15, 0.15), 0.025); };
-  // l'Home Hub: base con lo schermo, cupola di vetro, bonsai
-  const hubAt = (x, y, z) => {
-    pcyl(g, 0.34, 0.38, 0.32, 18, x, y + 0.16, z, (q, w, h) => { D.fill(q, STYLE.cream, 0, 0, w, h); D.rect(q, w * 0.4, 0.07, w * 0.18, 0.16, INK, LW * 0.5); for (let k = 0; k < 3; k++) D.circle(q, w * 0.44 + k * 0.08, 0.15, 0.02, STYLE.yellow, 0); }, { ppu: 60 });
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.7, 18, 1, true), new THREE.MeshBasicMaterial({ color: cityColor(STYLE.yellow), transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
-    dome.position.set(x, y + 0.67, z); g.add(dome);
-    pmesh(g, new THREE.SphereGeometry(0.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), STYLE.yellow, x, y + 1.02, z, 0.03).material = new THREE.MeshBasicMaterial({ color: cityColor(STYLE.yellow), transparent: true, opacity: 0.35 });
-    pmesh(g, new THREE.CylinderGeometry(0.03, 0.05, 0.4, 6), INK, x, y + 0.52, z, 0);
-    for (const [dx, dy] of [[-0.1, 0.78], [0.1, 0.72], [0, 0.85]]) pmesh(g, new THREE.IcosahedronGeometry(0.11, 0), '#2f6b58', x + dx, y + dy, z, 0.02);
-    // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia)
-    const pk = new THREE.Group(); pk.position.set(x + 0.55, y, z); pk.visible = false; g.add(pk);
-    pbox(pk, 0.5, 0.66, 0.3, 0, 0.33, 0, { front: (q, w, h) => { D.fill(q, STYLE.yellow, 0, 0, w, h); D.rect(q, 0.05, 0.07, w - 0.1, 0.3, '#18443a', LW * 0.8); D.rect(q, 0.06, 0.45, w - 0.24, 0.1, INK, LW * 0.5); }, side: STYLE.yellow, top: STYLE.yellow, ppu: 80 });
+  // l'Home Hub: una stazione grande quanto un mobile, a terra. Base con lo schermo, cupola di vetro
+  // illuminata con l'ecosistema dentro (stesse piante dello zaino), alone di luce sul pavimento
+  const hubAt = (x, y, z, s = 1.6) => {
+    // l'Home Hub come nel riferimento: teca di vetro squadrata con il bonsai, barra di luce in alto,
+    // basamento con il pannello dei comandi. Disegnata come sagoma piatta, accesa da dentro
+    const HW = 1.0, HH = 1.75;
+    const caseTex = face(HW, HH, (q, w, h) => hubCase(q, w, h), 220, 0, true);
+    caseTex.transparent = true; caseTex.alphaTest = 0.4; caseTex.side = THREE.DoubleSide;
+    const dome = new THREE.Mesh(new THREE.PlaneGeometry(HW * s, HH * s), caseTex);
+    dome.position.set(x, y + HH * s / 2, z + 0.05); g.add(dome);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4 * s, 2.4 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    glow.position.set(x, y + 1.15 * s, z - 0.05); g.add(glow);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3 * s, 1.8 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.05, z + 0.8); g.add(pool);
+    // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia): la teca accesa
+    const pk = new THREE.Group(); pk.position.set(x + 0.78 * s, y, z + 0.2); pk.visible = false; g.add(pk);
+    const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1, plants3d: true }); }, 200, 0, true);
+    pkMat.transparent = true; pkMat.alphaTest = 0.4; pkMat.side = THREE.DoubleSide;
+    const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.3, 0.9 * 1.3), pkMat); pkM.position.y = 0.45 * 1.3; pk.add(pkM);
+    // piante 3D sulla terra della teca (stesse dello zaino indossato)
+    const pp = plants3D(1.3); pp.position.set(0, 0.585 + (0.45 - 0.504) * 1.3, 0.03); pk.add(pp); hubPlants.push(pp);
     R0.hubPack = pk;
   };
   if (kind === 'home') {
@@ -1837,8 +2231,7 @@ function buildRoom(kind) {
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.6), face(5, 2.6, (q, w, h) => { D.fill(q, lk.accent, 0, 0, w, h); D.rect(q, 0.2, 0.2, w - 0.4, h - 0.4, null, LW); for (let x = 0.5; x < w - 0.4; x += 0.5) D.line(q, x, 0.35, x, h - 0.35, LW * 0.5); }, 30, 0));
     rug.rotation.x = -Math.PI / 2; rug.position.set(sx + 1, 0.03, BACK + 3); g.add(rug);
     const hx = at(P.hub);
-    pbox(g, 1.6, 0.75, 0.9, hx, 0.375, BACK + 1.1, { front: (q, w, h) => { D.fill(q, STYLE.cobaltDark, 0, 0, w, h); D.line(q, 0, 0.12, w, 0.12, LW); }, side: STYLE.cobaltDark, top: STYLE.cream, ppu: 40 });
-    hubAt(hx, 0.75, BACK + 1.1);
+    hubAt(hx, 0, BACK + 1.1);
     pmesh(g, new THREE.CylinderGeometry(0.03, 0.05, 2.6, 6), INK, sx + 2.4, 1.3, BACK + 0.6, 0);
     pmesh(g, new THREE.ConeGeometry(0.4, 0.45, 16, 1, true), lk.accent, sx + 2.4, 2.65, BACK + 0.6, 0.03);
     pbox(g, 3, 0.12, 0.4, at(P.hub) - 4, 2.6, BACK + 0.2, { front: lk.trim, side: lk.trim, top: lk.trim, ppu: 20 });
@@ -1860,14 +2253,56 @@ function buildRoom(kind) {
     }
     // bancone con l'hub, cestino, condizionatore e capo
     const hx = at(P.hub);
-    pbox(g, 2.2, 1.0, 0.9, hx, 0.5, BACK + 1.0, { front: (q, w, h) => { D.fill(q, lk.trim, 0, 0, w, h); D.line(q, 0, 0.1, w, 0.1, LW); }, side: lk.trim, top: STYLE.cream, ppu: 40 });
-    hubAt(hx, 1.0, BACK + 1.0);
+    hubAt(hx, 0, BACK + 1.0);
     pcyl(g, 0.25, 0.2, 0.6, 12, at(P.can), 0.3, BACK + 1.2, (q, w, h) => { D.fill(q, STYLE.cobaltMid, 0, 0, w, h); for (let x = 0.1; x < w; x += 0.12) D.line(q, x, 0, x, h, LW * 0.35); }, { ppu: 40 });
     pbox(g, 1.6, 0.5, 0.35, at(P.ac), 3.8, BACK + 0.2, { front: (q, w, h) => { D.fill(q, STYLE.cream, 0, 0, w, h); for (let y = 0.3; y < h; y += 0.06) D.line(q, 0.1, y, w - 0.1, y, LW * 0.4); }, side: STYLE.cream, ppu: 50 });
     addNpc(g, at(P.ac) + 1, BACK + 1.6, 3, true);
     addNpc(g, x0 + 4, BACK + 2.8, 0, false);
     if (lk.fan) for (const fx of [x0 + 8, x0 + 18]) { pmesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), INK, fx, H - 0.3, BACK + 3, 0); for (let k = 0; k < 3; k++) { const b = pmesh(g, new THREE.BoxGeometry(1.4, 0.03, 0.22), STYLE.cream, fx, H - 0.6, BACK + 3, 0.02); b.rotation.y = k * 2.09; b.userData.fan = true; R0.fans = (R0.fans ?? []).concat(b); } }
     plant(x0 + 1.2, BACK + 0.8, 1.4); plant(at(P.door) - 2.2, BACK + 0.8, 1.2);
+    R0.door = doorAt(g, at(P.door), BACK, H);
+    R0.points = P;
+  } else if (kind === 'mensa') {
+    // MENSA: tavoli lunghi con le panche e i vassoi, lampade a sospensione calde sopra i tavoli,
+    // bancone self-service con il vetro e le lampade scaldavivande, lavagna del menu. Niente scrivanie
+    const P = { hub: 640, door: 1154, counter: 260 };
+    const warm = '#e3e89c';
+    // bancone self-service a sinistra: blocco scuro, vetro parafiato acceso, vassoi in fila
+    const cx = at(P.counter);
+    pbox(g, 5.2, 1.05, 1.0, cx, 0.52, BACK + 0.9, { front: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); for (let x = 0.4; x < w; x += 1.3) D.rect(q, x, 0.25, 1.0, h - 0.4, null, LW * 0.4, STYLE.cobaltDark); }, side: INK, top: STYLE.cobaltMid, ppu: 40 });
+    pbox(g, 5.2, 0.45, 0.04, cx, 1.35, BACK + 1.25, { front: (q, w, h) => { D.fill(q, warm, 0, 0, w, h); }, side: INK, ppu: 30, glow: true });
+    for (let i = 0; i < 4; i++) { pmesh(g, new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), INK, cx - 1.9 + i * 1.27, 2.3, BACK + 0.9, 0); pmesh(g, new THREE.ConeGeometry(0.28, 0.3, 14, 1, true), INK, cx - 1.9 + i * 1.27, 1.55, BACK + 0.9, 0.02); }
+    { const pool = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.2), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); pool.position.set(cx, 1.2, BACK + 1.0); g.add(pool); }
+    // lavagna del menu sopra il bancone (righe di gesso, nessuna scritta leggibile)
+    pbox(g, 2.6, 1.2, 0.06, cx, 3.55, BACK + 0.08, { front: (q, w, h) => { D.fill(q, INK, 0, 0, w, h); D.rect(q, 0.08, 0.08, w - 0.16, h - 0.16, null, LW * 0.6, STYLE.cobaltMid); for (let y = 0.3; y < h - 0.15; y += 0.18) D.line(q, 0.25, y, 0.25 + R(0.9, 1.9), y, LW * 0.5, '#a5b5c2'); }, side: INK, ppu: 50 });
+    // due file di tavoli lunghi con le panche; vassoi e bicchieri sopra
+    const table = (tx, tz, len) => {
+      pbox(g, len, 0.08, 1.0, tx, 0.78, tz, { front: STYLE.cobaltMid, side: STYLE.cobaltMid, top: STYLE.cobaltDark, ppu: 20 });
+      for (const s of [-1, 1]) pmesh(g, new THREE.BoxGeometry(0.08, 0.76, 0.8), INK, tx + s * (len / 2 - 0.3), 0.38, tz, 0);
+      for (const dz of [-0.75, 0.75]) { pbox(g, len, 0.07, 0.35, tx, 0.46, tz + dz, { front: INK, side: INK, top: STYLE.navy, ppu: 20 }); for (const s of [-1, 1]) pmesh(g, new THREE.BoxGeometry(0.06, 0.44, 0.3), INK, tx + s * (len / 2 - 0.4), 0.22, tz + dz, 0); }
+      for (let x = tx - len / 2 + 0.6; x < tx + len / 2 - 0.4; x += 1.1) for (const dz of [-0.25, 0.25]) if (R(0, 1) > 0.35) {
+        pbox(g, 0.5, 0.03, 0.34, x + R(-0.1, 0.1), 0.84, tz + dz, { front: STYLE.cobaltLight, side: STYLE.cobaltLight, top: STYLE.cobaltLight, ppu: 20 });
+        pmesh(g, new THREE.CylinderGeometry(0.11, 0.08, 0.05, 12), STYLE.cream, x, 0.88, tz + dz, 0.01);
+        if (R(0, 1) > 0.5) pmesh(g, new THREE.CylinderGeometry(0.04, 0.035, 0.14, 8), STYLE.cobaltLight, x + 0.18, 0.93, tz + dz - 0.08, 0.01);
+      }
+      // lampade a sospensione: cavo, paralume, luce calda sul tavolo
+      for (let x = tx - len / 2 + 1.2; x < tx + len / 2; x += 2.4) {
+        pmesh(g, new THREE.CylinderGeometry(0.012, 0.012, H - 2.6, 4), INK, x, (H + 2.6) / 2, tz, 0);
+        pmesh(g, new THREE.ConeGeometry(0.42, 0.32, 18, 1, true), INK, x, 2.55, tz, 0.02);
+        // lampadina accesa sotto il paralume e alone morbido attorno (si vede anche di lato)
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshBasicMaterial({ color: '#f7f0ed', fog: false })); bulb.position.set(x, 2.38, tz); g.add(bulb);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); halo.position.set(x, 2.3, tz + 0.05); g.add(halo);
+        const lp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        lp.rotation.x = -Math.PI / 2; lp.position.set(x, 0.86, tz); g.add(lp);
+      }
+    };
+    table(at(P.hub) + 0.4, BACK + 2.1, 8.5);
+    table(at(P.hub) + 1.2, BACK + 3.6, 6.5);
+    // colleghi a pranzo e chi aspetta al bancone
+    addNpc(g, cx + 1.2, BACK + 1.9, 1, false);
+    addNpc(g, at(P.hub) + 3.2, BACK + 1.35, 2, true);
+    addNpc(g, at(P.hub) - 2.4, BACK + 2.85, 0, false);
+    plant(at(P.door) - 2.2, BACK + 0.8, 1.2);
     R0.door = doorAt(g, at(P.door), BACK, H);
     R0.points = P;
   } else {
@@ -1913,16 +2348,30 @@ const streetNpcs = [];
 // bus cittadino che arriva, si ferma e riparte (evento alla fermata)
 let busCar = null;
 function makeBus() {
+  // sagoma scura nello smog: unica luce i finestrini, con i passeggeri in controluce
   const g = new THREE.Group();
+  const head = (q, x, y, k) => { D.circle(q, x, y, 0.15 * k, INK, 0); D.shape(q, INK, 0, () => { q.moveTo(x - 0.3 * k, y + 0.9); q.quadraticCurveTo(x - 0.28 * k, y + 0.2, x, y + 0.16); q.quadraticCurveTo(x + 0.28 * k, y + 0.2, x + 0.3 * k, y + 0.9); q.closePath(); }); };
   const side = (q, w, h) => {
-    D.fill(q, STYLE.cobaltMid, 0, 0, w, h);
-    D.rect(q, 0, h - 0.5, w, 0.5, INK, 0);
-    for (let x = 0.6; x < w - 1.6; x += 1.5) D.rect(q, x, 0.35, 1.25, 1.2, STYLE.yellow, LW);
-    D.rect(q, w - 1.4, 0.3, 1.1, h - 0.7, STYLE.cream, LW);
-    D.rect(q, 0, 1.75, w, 0.22, '#e8604b', 0);
+    D.fill(q, STYLE.navy, 0, 0, w, h);
+    let n = 0;
+    for (let x = 0.6; x < w - 1.8; x += 1.5) {
+      D.rect(q, x, 0.45, 1.3, 1.15, STYLE.yellow, 0);
+      if ((n++ * 7) % 3) head(q, x + 0.35 + (n % 2) * 0.5, 0.95, 0.9 + (n % 3) * 0.1);
+      D.fill(q, STYLE.navy, x + 1.3, 0.45, 0.2, 1.15);
+    }
+    D.rect(q, w - 1.45, 0.4, 1.0, h - 0.8, STYLE.cobaltDark, 0);
+    D.fill(q, STYLE.yellow, w - 1.38, 0.5, 0.86, 0.9);
+    D.fill(q, INK, 0, h - 0.55, w, 0.55);
   };
-  pbox(g, 11, 3.1, 2.5, 0, 1.75, 0, { front: side, side: (q, w, h) => { D.fill(q, STYLE.cobaltMid, 0, 0, w, h); D.rect(q, 0.25, 0.35, w - 0.5, 1.3, STYLE.yellow, LW); }, top: STYLE.cobaltDark, ppu: 30 });
+  pbox(g, 11, 3.1, 2.5, 0, 1.75, 0, { front: side, side: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); D.rect(q, 0.25, 0.4, w - 0.5, 1.25, STYLE.yellow, 0); }, top: STYLE.navy, ppu: 30, glow: true });
   for (const wx of [-3.6, 3.4]) { const w = pcyl(g, 0.5, 0.5, 0.35, 16, wx, 0.5, 1.15, (q, w, h) => D.fill(q, INK, 0, 0, w, h), { ppu: 20, shade: false }); w.rotation.x = Math.PI / 2; }
+  // fari: un cono di luce morbido davanti, nella nebbia
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const q = c.getContext('2d'), gr = q.createLinearGradient(0, 0, 128, 0);
+  gr.addColorStop(0, 'rgba(247,240,237,0.9)'); gr.addColorStop(1, 'rgba(247,240,237,0)');
+  q.fillStyle = gr; q.beginPath(); q.moveTo(0, 26); q.lineTo(128, 0); q.lineTo(128, 64); q.lineTo(0, 38); q.closePath(); q.fill();
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  beam.position.set(8.4, 0.9, 1.3); g.add(beam);
   g.position.set(-999, 0, -3.3); g.visible = false; scene.add(g);
   return g;
 }
@@ -2020,7 +2469,7 @@ return {
       const which = Math.round(S.phase / Math.PI) % 2, k = Math.min(SETTLE.length - 1, Math.floor((1 - S.amt) * SETTLE.length));
       tex = H.settle[which][k];
     }
-    if (SHOW.pose === 'back') tex = hero.back[0];
+    if (SHOW.pose === 'back') tex = (SHOW.bare ? bareSet() : hero).back[0];
     // cura dello zaino: il disegno si rifà al volo con i valori veri (manopole, acqua, aria)
     if (SHOW.care) {
       const c = SHOW.care;
@@ -2040,6 +2489,7 @@ return {
     // da fermo respira appena (niente tratto che vibra)
     hero.flip.scale.y = 1 + (1 - S.amt) * 0.012 * Math.sin(S.t * 2.4);
     hero.flip.scale.x = SHOW.pose === 'back' || SHOW.care ? 1 : S.dir;
+    if (hero.packGlow) { const bk = SHOW.pose === 'back' || SHOW.care; hero.packGlow.position.x = bk ? 0 : -0.3; hero.packGlow.position.y = bk ? 1.5 : 1.62; hero.packGlow.material.opacity = 0.42 + 0.1 * Math.sin(performance.now() / 700); hero.packGlow.visible = !SHOW.bare; }
     hero.root.position.x = S.x;
     // attraversa la porta: entra nel vano di spalle (uscita) o ne esce verso la stanza (entrata)
     if (SHOW.dw) {
@@ -2048,8 +2498,10 @@ return {
       if (w.mode === 'out') {
         if (Rm?.door) Rm.door.want = w.t < 1.75 ? 1 : 0;
         const u = ease(Math.min(1, Math.max(0, (w.t - 0.45) / 1.2)));
+        // si allinea al vano della porta anche se si è fermato un po' prima o dopo (uffici, mensa)
+        if (Rm?.door) { w.x0 ??= S.x; const dx = Rm.door.pivot.position.x + 0.62; hero.root.position.x = w.x0 + (dx - w.x0) * ease(Math.min(1, w.t / 0.5)); }
         SHOW.hz = zIn * u; SHOW.hs = 1 - 0.1 * u; SHOW.bob = w.t > 0.45 && w.t < 1.65 ? Math.abs(Math.sin(w.t * 8)) * 0.05 : 0;
-        if (w.t > 0.4) tex = (SHOW.bare ? hero.back : hero.back)[0];
+        if (w.t > 0.4) tex = (SHOW.bare ? bareSet() : hero).back[0];
         if (w.t > 2.25) { hero.root.visible = false; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0; SHOW.dw = null; w.done?.(); }
       } else {
         if (w.t < 0.05) hero.root.visible = true;
@@ -2065,6 +2517,18 @@ return {
     hero.root.position.y = SHOW.bob ?? 0;
     hero.root.scale.setScalar(1.12 * (SHOW.hs ?? 1));
     hero.root.rotation.y = Math.atan2(camera.position.x - S.x, camera.position.z - (SHOW.hz ?? 0));
+    // piante 3D davanti al vetro quando lo zaino si vede di spalle (cura o posa di spalle)
+    {
+      const care = hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0];
+      packPlants.visible = bk && !SHOW.bare;
+      if (packPlants.visible) {
+        const c = SHOW.care;
+        // terra della teca: cura (vetro più grande) o posa di spalle; coordinate del foglio → spazio locale
+        packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.03);
+        swayPlants(packPlants, dt, c ? (c.venting || c.hold && c.goal === 'air' ? 2.4 : 0.5) : 0.4, c ? (c.light ?? 1) : 1, c && (c.air ?? 1) < 0.4 ? 0.35 : 0);
+      }
+      for (const pl of hubPlants) if (pl.parent?.visible) swayPlants(pl, dt, 0.3, 1);
+    }
     if (S.faint > 0) {
       S.faint = Math.min(1, S.faint + dt * 1.6);
       hero.root.rotation.z = -S.dir * S.faint * 1.35;
@@ -2086,8 +2550,10 @@ return {
     if (SHOW.bus) {
       const b = SHOW.bus; b.t += dt;
       const [t1, t2, t3] = [2.2, 3.0, 5.4];
-      const x = b.t < t1 ? b.x - 34 * (1 - b.t / t1) ** 2 : b.t < t2 ? b.x : b.x + 40 * ((b.t - t2) / (t3 - t2)) ** 2;
-      busCar.position.x = x; busCar.position.y = Math.abs(Math.sin(b.t * 9)) * 0.03;
+      const ease = u => u * u * u * (u * (u * 6 - 15) + 10);
+      const x = b.t < t1 ? b.x - 34 * (1 - ease(Math.min(1, b.t / t1 * 0.5 + 0.5)) ) * 2 : b.t < t2 ? b.x : b.x + 40 * ((b.t - t2) / (t3 - t2)) ** 2;
+      busCar.position.x = x; busCar.position.y = Math.sin(b.t * 2.4) * 0.015;
+      busCar.rotation.z = b.t < t1 ? -0.012 * (1 - b.t / t1) : b.t < t2 ? 0.01 * Math.sin((b.t - t1) / (t2 - t1) * Math.PI) : -0.008;
       if (b.t >= t3) { busCar.visible = false; const cb = b.done; SHOW.bus = null; cb?.(); }
     }
     tram.position.x -= dt * 2.5;
@@ -2149,6 +2615,7 @@ return {
   decor: addDecor,
   // INTERNI: kind = 'home' | 'office' | 'bus' (null = di nuovo in strada). Ritorna la stanza:
   // { x0, ppm, points (px su 1280), toM(px) } per passare dalla logica in pixel ai metri
+  hasRoom(kind) { return ['home', 'office', 'bus', 'mensa'].includes(kind); },
   room(kind) {
     for (const n of streetNpcs.splice(0)) scene.remove(n);
     SHOW.bare = false; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
@@ -2167,7 +2634,7 @@ return {
     FEMALE = f;
     const L = STYLE.lines, keep = { ...L };
     Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 });
-    const old = [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle] : [])];
+    const old = [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : [])];
     const frame = (draw) => face(HERO_W, HERO_H, draw, 180, 0).map;
     withBlue(() => {
       hero.walk.splice(0, WALK_N, ...[...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))));

@@ -75,6 +75,37 @@ export const EVENTS = {
       { type: "talk", target: "boss", text: "PARLA CON IL CAPO", line: "Ottimo lavoro: sembra appena uscito dalla serra!" }
     ]
   },
+  // ---------------------------------------------------------------- MENSA (pausa pranzo)
+  // stanza dell'ufficio usata come mensa; a volte arriva una notifica RANDOM (acqua/aria)
+  mensa_pranzo: {
+    slot: "mensa",
+    title: "MENSA · PAUSA PRANZO",
+    time: "13:00",
+    location: "mensa",
+    out: 21,
+    description: "Pausa pranzo: raggiungi la mensa e siediti al tavolo.",
+    steps: [
+      { type: "notify", ms: 1800, text: "PAUSA PRANZO", line: "13:00 · Pausa pranzo: si va in mensa" },
+      { type: "reach", target: "hub", text: "SIEDITI AL TAVOLO" },
+      { type: "notify", ms: 2200, text: "BUON APPETITO", line: "13:40 · Si torna al lavoro" },
+      { type: "exit", target: "door", text: "TORNA IN UFFICIO" }
+    ]
+  },
+  // ---------------------------------------------------------------- UFFICIO (pomeriggio)
+  // si riappoggia il BIONOMAD sull'hub; a volte c'è l'altro imprevisto dell'ufficio,
+  // poi la giornata scorre fino alle 18:30 (fine giornata: luce, vedi OFFICE_TAILS)
+  ufficio_pomeriggio: {
+    slot: "office_pm",
+    title: "UFFICIO · POMERIGGIO",
+    time: "14:00",
+    location: "office",
+    out: 21,
+    description: "Si torna a lavorare: riappoggia il BIONOMAD sull'hub dell'ufficio.",
+    steps: [
+      { type: "place", target: "hub", text: "RIAPPOGGIA IL BIONOMAD SULL'HUB" },
+      { type: "notify", ms: 2200, text: "AL LAVORO", line: "14:00 · Di nuovo al lavoro" }
+    ]
+  },
   // ---------------------------------------------------------------- CASA (sera, ultima tappa)
   // si entra dalla porta; a volte segue la notte nella stessa scena (vedi NIGHT_STEPS)
   casa_riscaldamento: {
@@ -103,8 +134,18 @@ export const EVENTS = {
   }
 };
 
-// una giornata: bus del mattino → ufficio (dal mattino alle 18:30) → casa (sera, a volte anche la notte)
-export const DAY_PLAN = ["bus", "office", "home"];
+// una giornata (flow definitivo, 6 fasi):
+//   1 fermata / bus del mattino → 2 ufficio (zaino sull'hub) → 3 mensa → 4 ufficio, pomeriggio
+//   → 5 bus del ritorno → 6 casa (sera, a volte la notte) e poi il verdetto
+export const DAY_PLAN = ["bus", "office", "mensa", "office_pm", "bus", "home"];
+// uscita dall'ufficio a pranzo: si riprende il BIONOMAD dall'hub e si esce
+export const LEAVE_STEPS = [
+  { type: "notify", ms: 1800, text: "PAUSA PRANZO", line: "12:45 · È ora di pranzo" },
+  { type: "take", target: "hub", text: "RIPRENDI IL BIONOMAD" },
+  { type: "exit", target: "door", text: "VAI IN MENSA" }
+];
+// bus del ritorno: stesso evento del mattino (l'altro dei due), di sera; si scende vicino a casa
+export const EVENING_BUS = { time: "18:45", evening: true, endsAt: "busHome" };
 // probabilità che la notte il BIONOMAD ti svegli, per difficoltà (facile, media, difficile)
 export const NIGHT_CHANCE = [0.25, 0.45, 0.7];
 // notifiche durante i tragitti: quante in tutta la giornata, per difficoltà
