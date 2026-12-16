@@ -1,0 +1,186 @@
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 888c6a6..b770054 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1531,6 +1531,7 @@ let NOPACK = false, FEMALE = false; // FEMALE: la protagonista (capelli lunghi r
+ // CROWD: passante di sfondo (0..3): niente zaino, niente maschera chiara, un copricapo suo.
+ // Così nessuno si confonde col protagonista, l'unico con la teca accesa e il respiratore chiaro.
+ let CROWD = -1;
++let CARRY = 0, CARRY_LOW = false;
+ let NOPACK_ = 0; // senza zaino: posato sull'hub o persone di sfondo
+ // zaino BIONOMAD come teca trasparente: guscio di vetro acceso dalla luce interna, dentro un piccolo
+ // ecosistema (terra, muschio, felci e foglie) in controluce. È l'unica cosa luminosa della sagoma.
+@@ -1631,7 +1632,9 @@ function drawSide(g, ph, walking, amp = 1) {
+     D.line(g, k[0] - 0.03, k[1] - 0.14, k[0] + 0.02, k[1] - 0.03, 0.02, STYLE.cobaltDark);
+   };
+   const arm = (psi, sleeve, cuff, skin) => {
+-    const u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
++    let u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
++    // braccia che reggono lo zaino davanti al petto (CARRY 0..1) oppure basse in avanti per posarlo (CARRY_LOW)
++    if (CARRY > 0) { const [tu, tf] = CARRY_LOW ? [0.45, 0.65] : [0.7, 1.9]; u += (tu - u) * CARRY; f += (tf - f) * CARRY; }
+     const sh = [sx, sy + 0.06], el = [sh[0] + 0.38 * Math.sin(u), sh[1] + 0.38 * Math.cos(u)], wr = [el[0] + 0.32 * Math.sin(f), el[1] + 0.32 * Math.cos(f)];
+     capsule(g, sh, el, 0.078, 0.07, sleeve); capsule(g, el, wr, 0.07, 0.062, sleeve);
+     capsule(g, wr, [wr[0] + 0.025 * Math.sin(f), wr[1] + 0.025 * Math.cos(f)], 0.066, 0.066, cuff, HLW * 0.8);
+@@ -1682,6 +1685,8 @@ function drawSide(g, ph, walking, amp = 1) {
+     // mascherina di stoffa scura, piatta sul viso: niente respiratore chiaro
+     D.shape(g, P.pocket, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.21, hdy + 0.02, hdx + 0.22, hdy + 0.12); g.quadraticCurveTo(hdx + 0.2, hdy + 0.21, hdx + 0.07, hdy + 0.2); g.closePath(); });
+   } else {
++  // stesso seme per la maschera in ogni fotogramma: i suoi contorni non tremolano camminando
++  const keepMR = inkR; inkR = mulberry32(5150);
+   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
+   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
+   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+@@ -1697,6 +1702,7 @@ function drawSide(g, ph, walking, amp = 1) {
+   D.line(g, hdx + 0.05, hdy + 0.02, hdx - 0.14, hdy - 0.05, 0.03, GLOW_HALF);
+   D.line(g, hdx + 0.05, hdy + 0.16, hdx - 0.12, hdy + 0.12, 0.026, GLOW_HALF);
+   // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
++  inkR = keepMR;
+   }
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
+@@ -2031,6 +2037,7 @@ function brandTexture(name) {
+   }
+   return brandTex[name];
+ }
++const _hp = new THREE.Vector3(), _hw = new THREE.Vector3(), _pp = new THREE.Vector3(), _pl = new THREE.Vector3();
+ const SHOW = { cam: null, px: 0, py: 0, decor: [], pose: null, care: null, careAt: -1 };
+ const _pk = new THREE.Vector3();
+ // il personaggio senza zaino (posato sull'hub): disegnato solo la prima volta che serve
+@@ -2051,6 +2058,25 @@ function bareSet() {
+   NOPACK = false; Object.assign(L, keep);
+   return bare;
+ }
++// fotogrammi del personaggio che porta lo zaino in mano: braccia che salgono (reach), camminata
++// con lo zaino davanti, braccia basse per posarlo. Senza zaino sulla schiena (è nelle mani)
++let carry = null;
++function carrySet() {
++  if (carry) return carry;
++  const L = STYLE.lines, keep = { ...L };
++  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true;
++  const frame = (draw) => withLines(() => face(HERO_W, HERO_H, draw, 180, 0).map);
++  withBlue(() => {
++    const at = (c, low, fn) => { CARRY = c; CARRY_LOW = low; const t = frame(fn); CARRY = 0; CARRY_LOW = false; return t; };
++    carry = {
++      reach: [0.35, 0.7, 1].map((c) => at(c, false, (g) => drawSide(g, 0, false))),
++      walk: [...Array(12)].map((_, i) => at(1, false, (g) => drawSide(g, (i / 12) * Math.PI * 2, true, 0.6))),
++      low: [0.5, 1].map((c) => at(c, true, (g) => drawSide(g, 0, false))),
++    };
++  });
++  NOPACK = false; Object.assign(L, keep);
++  return carry;
++}
+ function addDecor(list) {
+   const made = list.map((d) => {
+     const h = d.h, w = h * (BRAND_ART[d.img] ?? 1);
+@@ -2365,7 +2391,9 @@ function buildRoom(kind) {
+     const pool = new THREE.Mesh(new THREE.PlaneGeometry(3 * s, 1.8 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+     pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.05, z + 0.8); g.add(pool);
+     // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia): la teca accesa
+-    const pk = new THREE.Group(); pk.position.set(x + 0.8 * s, y, z + 0.75); pk.visible = false; g.add(pk);
++    // base di ricarica accanto all'hub: lo zaino ci viene posato sopra (striscia di luce quando è in carica)
++    pbox(g, 0.7, 0.55, 0.5, x + 0.8 * s, y + 0.275, z + 0.75, { front: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); D.fill(q, INK, 0, 0, w, 0.05); D.fill(q, STYLE.yellow, w * 0.2, h * 0.3, w * 0.6, 0.035); }, side: STYLE.navy, top: INK, ppu: 80, glow: true });
++    const pk = new THREE.Group(); pk.position.set(x + 0.8 * s, y + 0.55, z + 0.75); pk.visible = false; g.add(pk);
+     // stesso disegno della teca sulla schiena (vetro acceso, piante dipinte, base scura): posata o in
+     // spalla, il BIONOMAD è lo stesso oggetto
+     const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1 }); }, 200, 0, true);
+@@ -2808,11 +2836,11 @@ const _pv = new THREE.Vector3();
+ // fotogrammi. Si chiama durante il caricamento, così camminata e task partono senza scatti
+ const _texSeen = new Set();
+ function uploadTex(list) { for (const t of list) if (t && !_texSeen.has(t)) { _texSeen.add(t); try { renderer.initTexture(t); } catch (e) { /* texture non ancora pronta */ } } }
+-function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, careTex, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : [])]; }
++function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, careTex, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : []), ...(carry ? [...carry.reach, ...carry.walk, ...carry.low] : [])]; }
+ function warmup() {
+   for (const k of ['home', 'office', 'mensa', 'bus']) if (!ROOMS[k]) buildRoom(k);
+   updateCrowd(0, S.x);
+-  bareSet();
++  bareSet(); carrySet();
+   busCar ??= withBlue(makeBus);
+   try { paintCare({ action: 'water', goal: 'water', t: 0, water: 0.5, air: 0.8, light: 0.5, temp: 0.5, tempC: 20, lift: 0, press: 0 }); } catch (e) { /* si disegnerà alla prima cura */ }
+   const maps = [];
+@@ -2966,20 +2994,44 @@ return {
+       }
+       if (SHOW.room?.hubPack) SHOW.room.hubPack.visible = SHOW.bare && !SHOW.care;
+       if (SHOW.packFly && SHOW.room?.hubPack) {
+-        const f = SHOW.packFly, pk = SHOW.room.hubPack; f.t += dt;
+-        const u = Math.min(1, f.t / 1.15), e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
+-        const A = f.v ? f.from : f.to, B = f.v ? f.to : f.from;
+-        pk.position.lerpVectors(A, B, e); pk.position.y += Math.sin(Math.PI * e) * 0.85;
+-        pk.rotation.z = Math.sin(Math.PI * e) * 0.22 * (f.v ? -1 : 1) * hero.flip.scale.x;
+-        const sc = f.v ? 0.8 + 0.2 * e : 1 - 0.2 * e; pk.scale.setScalar(sc);
+-        // posata: un piccolo assestamento (schiaccia e torna) e la luce delle piante che respira
+-        const st = f.t - 1.15;
+-        if (f.v && st > 0) { const k = Math.sin(Math.min(1, st / 0.3) * Math.PI) * (1 - Math.min(1, st / 0.3)); pk.scale.set(1 + 0.07 * k, 1 - 0.1 * k, 1); for (const pl of hubPlants) if (pl.parent === pk) pl.userData.top.intensity += 3 * Math.max(0, 1 - st / 0.6); }
++        // il personaggio porta lo zaino con le mani: lo toglie dalla schiena, cammina fino alla base,
++        // lo posa e torna al suo posto (ripresa = stessi gesti al contrario)
++        const f = SHOW.packFly, pk = SHOW.room.hubPack, C = carrySet(), B0 = bareSet(); f.t += dt;
++        const sc = hero.root.scale.x, sm = (u) => u * u * (3 - 2 * u), cl = (u) => Math.min(1, Math.max(0, u));
++        const d = f.d, dist = Math.abs(f.stand - f.x0), tw = Math.max(0.05, dist / 1.3);
++        const hold = (hx) => _hp.set(hx + 0.6 * d * sc / 1.12, 1.11, 0.0);
++        const low = (hx) => _hp.set(hx + 0.45 * d * sc / 1.12, 0.62, 0.0);
++        const back = (hx, dd) => _hp.set(hx - 0.34 * dd * sc, 1.29, 0.12);
++        // fasi: [nome, durata]
++        const P = f.v ? [['reach', 0.45], ['walk', tw], ['lower', 0.5], ['let', 0.3], ['ret', tw]] : [['go', tw], ['lift', 0.5], ['ret', tw], ['up', 0.45]];
++        let t = f.t, i = 0; while (i < P.length - 1 && t > P[i][1]) { t -= P[i][1]; i++; }
++        const [ph, du] = P[i], u = cl(t / du), e = sm(u);
++        let hx = f.x0, face = d, tex = null; const W = _hw.copy(f.homeW);
++        if (ph === 'reach' || ph === 'up') {
++          const k = ph === 'reach' ? e : 1 - e; tex = C.reach[Math.min(2, Math.floor(k * 3))];
++          const from = back(f.x0, d).clone(), to = hold(f.x0).clone(); _pp.lerpVectors(from, to, k); _pp.y += Math.sin(Math.PI * k) * 0.25;
++        } else if (ph === 'walk' || ph === 'go' || ph === 'ret') {
++          const toward = ph !== 'ret'; hx = toward ? f.x0 + (f.stand - f.x0) * e : f.stand + (f.x0 - f.stand) * e; face = toward ? d : -d;
++          const walked = Math.abs(hx - (toward ? f.x0 : f.stand)), carrying = ph === 'walk' || (ph === 'ret' && !f.v);
++          tex = carrying ? C.walk[Math.floor(walked / 1.25 * 12) % 12] : B0.walk[Math.floor(walked / 1.25 * WALK_N) % WALK_N];
++          if (carrying) { face = toward ? d : -d; _pp.copy(hold(hx)); _pp.x = hx + 0.6 * face * sc / 1.12; } else _pp.copy(W);
++        } else {
++          // posa o presa: braccia basse, lo zaino scende (o sale) tra le mani e la base
++          hx = f.stand; const k = ph === 'lower' ? e : ph === 'lift' ? 1 - e : 0;
++          tex = ph === 'let' ? (u < 0.5 ? C.low[0] : B0.idle[0]) : C.low[k > 0.5 ? 1 : 0];
++          if (ph === 'let') _pp.copy(W); else { const from = hold(hx).clone(); _pp.lerpVectors(from, W, k); }
++        }
++        // zaino: posizione nel mondo → spazio della stanza; in mano resta appena dietro al personaggio
++        if (!(ph === 'let' || ((ph === 'go') && true) || (ph === 'ret' && f.v))) _pp.z = hero.root.position.z - 0.06 + (_pp.z ? 0 : 0);
++        _pl.copy(_pp); pk.parent.updateMatrixWorld(); pk.parent.worldToLocal(_pl); pk.position.copy(_pl);
++        pk.rotation.z = 0; pk.scale.setScalar(1);
++        if (ph === 'let') { const k2 = Math.sin(Math.min(1, u / 0.6) * Math.PI) * (1 - Math.min(1, u / 0.6)); pk.scale.set(1 + 0.06 * k2, 1 - 0.09 * k2, 1); }
+         pk.visible = true;
+-        if (u >= 1 && (!f.v || st > 0.5)) {
+-          pk.position.copy(f.to); pk.rotation.z = 0; pk.scale.setScalar(1);
++        hero.root.position.x = hx; hero.flip.scale.x = face; if (tex && hero.mat.map !== tex) hero.mat.map = tex;
++        if (f.t > P.reduce((a2, p2) => a2 + p2[1], 0)) {
++          pk.position.copy(f.to);
+           if (!f.v) { SHOW.bare = false; pk.visible = false; }
+-          SHOW.packFly = null;
++          hero.root.position.x = f.x0; SHOW.packFly = null;
+         }
+       }
+       for (const pl of hubPlants) if (pl.parent?.visible) swayPlants(pl, dt, 0.3, 1);
+@@ -3119,7 +3171,7 @@ return {
+       hero.back[0] = frame((g) => drawBack(g));
+     });
+     Object.assign(L, keep);
+-    bare = null;
++    bare = null; carry = null;
+     hero.mat.map = hero.idle[0];
+     old.forEach((t) => t.dispose());
+   },
+@@ -3140,13 +3192,15 @@ return {
+     pk && (pk.userData.home ??= pk.position.clone());
+     // volo solo quando il personaggio è davvero accanto all'hub e la stanza è già in scena:
+     // a inizio scena (o da lontano) lo zaino è subito al suo posto, niente teca che attraversa lo schermo
+-    const near = pk && Math.abs(pk.parent.localToWorld(pk.userData.home.clone()).x - hero.root.position.x) < 3.5;
++    const near = pk && Math.abs(pk.parent.localToWorld(pk.userData.home.clone()).x - hero.root.position.x) < 4.5;
+     const fresh = S.t - (SHOW.roomAt ?? -9) < 0.8;
+     if (!pk || !hero.root.visible || SHOW.bare === v || !near || fresh) { SHOW.bare = v; if (pk) { pk.visible = v; if (pk.userData.home) { pk.position.copy(pk.userData.home); pk.rotation.z = 0; pk.scale.setScalar(1); } } SHOW.packFly = null; return; }
+-    const from = new THREE.Vector3(hero.root.position.x - 0.34 * hero.flip.scale.x * hero.root.scale.x, 1.15 * hero.root.scale.y, hero.root.position.z + 0.15);
+-    pk.parent.updateMatrixWorld(); pk.parent.worldToLocal(from);
+-    SHOW.packFly = { t: 0, v, from, to: pk.userData.home.clone() };
+-    if (v) SHOW.bare = true;   // la teca lascia subito la schiena
++    pk.parent.updateMatrixWorld();
++    const homeW = pk.parent.localToWorld(pk.userData.home.clone()), x0 = hero.root.position.x, d = homeW.x >= x0 ? 1 : -1;
++    // dove si ferma: con le mani sopra la base di ricarica
++    const stand = homeW.x - 0.45 * d;
++    SHOW.packFly = { t: 0, v, x0, d, stand, homeW, to: pk.userData.home.clone() };
++    if (v) SHOW.bare = true;   // la teca lascia subito la schiena: è nelle mani
+     pk.visible = true;
+   },
+   door(open) { if (SHOW.room?.door) SHOW.room.door.want = open ? 1 : 0; },

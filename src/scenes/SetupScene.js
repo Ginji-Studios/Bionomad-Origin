@@ -12,7 +12,7 @@ import { plantNav } from "../input/plantNav.js";
 import { brackets, button, C, fadeIn, goTo, HEX, softPanel, txt, VIEW } from "../ui/hud.js";
 import { paperBox } from "../ui/hud25.js";
 import { drawBiodomLogo } from "../art/logoPath.js";
-import { getStreet3D } from "../world/street3d.js";
+import { getStreet3D, street3DReady, currentStreet3D } from "../world/street3d.js";
 
 // scelta in due passi, impaginata come il fascicolo BIONOMAD SYSTEM:
 // prima la città, poi l'operatore
@@ -209,7 +209,7 @@ export class SetupScene extends Phaser.Scene {
     this.langUi = this.add.container(0, 0);
     this.drawLang();
     // piè di pagina: suggerimento a voce bassa e AVANTI come pillola luminosa
-    this.foot = txt(this, VIEW.w / 2, 742, "← →   CAMBIA CITTÀ", { size: 12, color: "#F7F0ED", origin: 0.5 }).setAlpha(0.55);
+    this.foot = txt(this, VIEW.w / 2, 742, "", { size: 12, color: "#F7F0ED", origin: 0.5 }).setAlpha(0.55);
     const nb = this.add.graphics();
     softPanel(nb, VIEW.w - 252, 714, 188, 54, { fill: 0xf7f0ed, alpha: 0.95, r: 27, rim: false });
     txt(this, VIEW.w - 158, 741, "Avanti  →", { size: 19, weight: "600", origin: 0.5, color: "#1C2B39" });
@@ -246,7 +246,7 @@ export class SetupScene extends Phaser.Scene {
     this.step = "city";
     this.head?.setText("Scegli la città");
     this.sub?.setText("PIÙ SMOG, PIÙ DIFFICILE RESPIRARE");
-    this.foot?.setText("← →   CAMBIA CITTÀ");
+    this.foot?.setText("");
     this.layer.removeAll(true);
     this.tweens.killAll();
     const W = 344;
@@ -311,10 +311,12 @@ export class SetupScene extends Phaser.Scene {
     this.step = "op";
     this.head.setText("Scegli il personaggio");
     this.sub?.setText(`${NICE[this.city].toUpperCase()} · ${o3(this.city)}`);
-    this.foot.setText("← →   CAMBIA PERSONAGGIO");
+    this.foot.setText("");
     this.layer.removeAll(true);
     this.tweens.killAll();
-    const st = getStreet3D(this.city);
+    // anteprime dalla via già pronta: la città scelta si costruisce dopo, quando si conferma il personaggio
+    const cur = street3DReady(this.city) ? { st: getStreet3D(this.city), city: this.city } : currentStreet3D() ?? { st: getStreet3D(this.city), city: this.city };
+    const st = cur.st;
     const OPS = [["a", "m", "Ragazzo"], ["b", "f", "Ragazza"]];
     const W = 360, G = 48, H = 548;
     const x0 = (VIEW.w - (W * 2 + G)) / 2;
@@ -328,7 +330,7 @@ export class SetupScene extends Phaser.Scene {
       card.add(g);
       // il personaggio in controluce, nel cono di luce, con la teca accesa sulla schiena
       card.add(this.add.image(x + W / 2, y + 236, spotTex(this)).setOrigin(0.5).setAlpha(sel ? 0.9 : 0.45));
-      const key = `op_preview_${this.city}_${look}`;
+      const key = `op_preview_${cur.city}_${look}`;
       if (!this.textures.exists(key)) {
         const cv = st.heroPreview(look);
         cv._noFilm = true;
@@ -363,6 +365,7 @@ export class SetupScene extends Phaser.Scene {
 
   // foglia sinistra sulla prima città = si torna al menu
   move(dir) {
+    if (this.step === "busy") return;
     if (this.step === "op") {
       if (dir < 0 && this.op === "a") return this.showCities();
       const next = dir > 0 ? "b" : "a";
@@ -382,14 +385,27 @@ export class SetupScene extends Phaser.Scene {
       this.showOps();
       return;
     }
+    if (this.step !== "op") return;
     Sfx.confirm();
     this.registry.set("origin", this.city);
     this.registry.set("operator", this.op);
     startRun(this.registry, this.city);
+    // la via 3D della città scelta si costruisce adesso, dopo il personaggio: sotto la teca di caricamento
+    if (!street3DReady(this.city) && window.o2Loader) {
+      this.step = "busy";
+      window.o2Loader.show();
+      setTimeout(() => {
+        getStreet3D(this.city);
+        window.o2Loader.hide();
+        this.scene.start("IntroScene");
+      }, 60);
+      return;
+    }
     goTo(this, "IntroScene");
   }
 
   goBack() {
+    if (this.step === "busy") return;
     if (this.step === "op") return this.showCities();
     goTo(this, "MenuScene");
   }

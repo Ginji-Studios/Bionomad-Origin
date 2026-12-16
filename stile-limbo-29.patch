@@ -1,0 +1,13 @@
+diff --git a/src/scenes/SetupScene.js b/src/scenes/SetupScene.js
+index 1411c7f..6c74233 100644
+--- a/src/scenes/SetupScene.js
++++ b/src/scenes/SetupScene.js
+@@ -311,7 +311,7 @@ export class SetupScene extends Phaser.Scene {
+     this.step = "op";
+     this.head.setText("Scegli il personaggio");
+     this.sub?.setText(`${NICE[this.city].toUpperCase()} · ${o3(this.city)}`);
+-    this.foot.setText("← →   CAMBIA PERSONAGGIO");
++    this.foot.setText("");
+     this.layer.removeAll(true);
+     this.tweens.killAll();
+     const st = getStreet3D(this.city);

@@ -20,12 +20,18 @@ function getRenderer() {
   }
   return RENDERER;
 }
+// la via di questa città è già costruita? (se no, costruirla blocca per un attimo il gioco)
+// la via già costruita (qualunque città): per le anteprime che non devono aspettare una costruzione
+export function currentStreet3D() { return INST ? { st: INST, city: INST_CITY } : null; }
+export function street3DReady(city) { return !!INST && INST_CITY === (CITIES[city] ? city : 'milano'); }
 export function getStreet3D(city = "milano") {
   if (!CITIES[city]) city = "milano";
   if (INST && INST_CITY === city) return INST;
   INST?.dispose();
   INST = build(city);
   INST_CITY = city;
+  // tutto pronto subito (siamo sotto la schermata di caricamento): niente costruzioni a metà gioco
+  INST.warmup?.();
   return INST;
 }
 
@@ -327,9 +333,23 @@ function blot(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - 
 const LIT = hexRGB(STYLE.yellow), MIN = hexRGB('#f7f0ed'), GLOW_DIM = '#7fc79a', DIM = hexRGB(GLOW_DIM), GLOW_HALF = '#5fa0c8', HALF = hexRGB(GLOW_HALF);
 function printify(g, W, H, ppu, glow = false) {
   const img = g.getImageData(0, 0, W, H), d = img.data, P = STYLE.print, s1 = (inkRand() * 4294967295) >>> 0, bs = Math.max(2, ppu * 0.45);
+  // senza grana né macchie il risultato dipende solo dal colore: si calcola una volta per colore
+  // (la teca della cura si ridipinge 12 volte al secondo: così non pesa sul fotogramma)
+  const flat = !P.noise && !P.blotch, memo = flat ? (glow ? PRINT_MEMO_G : PRINT_MEMO) : null;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4; if (d[i + 3] < 8) continue;
     const r = d[i], gg = d[i + 1], b = d[i + 2], F = FAMS[r > gg + 34 ? 1 : 0];
+    let key = 0;
+    if (memo) { key = (r << 16) | (gg << 8) | b; const m = memo.get(key); if (m !== undefined) { d[i] = m >> 16; d[i + 1] = (m >> 8) & 255; d[i + 2] = m & 255; continue; } }
+    const i0 = i;
+    printPx(d, i, r, gg, b, F, x, y, s1, bs, P, glow);
+    if (memo && memo.size < 200000) memo.set(key, (d[i0] << 16) | (d[i0 + 1] << 8) | d[i0 + 2]);
+  }
+  g.putImageData(img, 0, 0);
+}
+const PRINT_MEMO = new Map(), PRINT_MEMO_G = new Map();
+function printPx(d, i, r, gg, b, F, x, y, s1, bs, P, glow) {
+  {
     const v = (0.3 * r + 0.59 * gg + 0.11 * b - F.L0) / (F.L2 - F.L0) + (hh(x, y, s1) - 0.5) * 2 * P.noise + blot(x / bs, y / bs, s1) * P.blotch;
     // solo ciò che è acceso (il giallo delle luci, le piante del Bionomad) resta chiaro: il resto è sagoma
     const lit = Math.abs(r - LIT[0]) + Math.abs(gg - LIT[1]) + Math.abs(b - LIT[2]) < 48;
@@ -337,19 +357,18 @@ function printify(g, W, H, ppu, glow = false) {
     // finestre e fughe restano leggibili come lievi rilievi invece che macchie
     if (lit && v >= 0.72) {
       // edifici pieni: le finestre accese sono un lume fioco caldo, non macchie azzurre
-      if (!glow) { const A = F.T[1], k = 0.2; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
-      const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; continue;
+      if (!glow) { const A = F.T[1], k = 0.2; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
+      const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; return;
     }
     // seconda luce della teca (piante sul fondo, dentro il vetro): tono medio, dà profondità
     // lato in luce delle foglie (volume 2.5D): un tono scuro appena schiarito
-    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
-    if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
+    if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
     // edifici come il personaggio: quasi una sola massa scura, i dettagli appena accennati
     const t0 = Math.max(0, Math.min(1, (v - 0.08) / 0.6)), u = t0 * t0 * (3 - 2 * t0) * (lit ? 1 : F === FAMS[0] ? 0.45 : 0.92);
     const A = F.T[0], B = F.T[1];
     d[i] = A[0] + (B[0] - A[0]) * u; d[i + 1] = A[1] + (B[1] - A[1]) * u; d[i + 2] = A[2] + (B[2] - A[2]) * u;
   }
-  g.putImageData(img, 0, 0);
 }
 function face(w, h, paint, ppu = 48, border = 1, glow = w === 1.4 && h === 2.6) {   // glow: fotogrammi del personaggio (HERO_W × HERO_H) e luci da tenere accese
   const p = Math.min(ppu, 2040 / w, 2040 / h);
@@ -1463,15 +1482,17 @@ drawBanner(); document.fonts && document.fonts.ready.then(drawBanner);
 const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
 
 /* tram moderno a pianale ribassato, vetrate continue e muso arrotondato */
+const TRAM_RIDERS = [];
 const tram = new THREE.Group(); scene.add(tram);
 withBlue(() => {
 const L = 12, H = 2.25, Dd = 2.2;
 const side = (c, w, h) => {
   D.fill(c, STYLE.cobalt, 0, 0, w, h);
-  D.rect(c, 0.15, 0.3, w - 0.3, 1.05, STYLE.navy, LW);
+  // vetrate accese come quelle del bus; i passeggeri sono piani a parte (stesse persone sedute del bus)
+  D.rect(c, 0.15, 0.3, w - 0.3, 1.05, STYLE.yellow, LW);
   for (let x = 0.15; x < w - 0.3; x += 1.5) {
     D.line(c, x, 0.3, x, 1.35, LW * 0.8);
-    if (rand() < 0.55) { const px = x + R(0.3, 1.1); D.circle(c, px, 0.85, 0.14, STYLE.yellow, LW * 0.5); D.shape(c, STYLE.yellow, LW * 0.5, () => { c.moveTo(px - 0.3, 1.35); c.quadraticCurveTo(px, 0.95, px + 0.3, 1.35); c.closePath(); }); }
+    if (rand() < 0.55) { const px = x + R(0.3, 1.1); D.shape(c, STYLE.cobaltDark, 0, () => { c.moveTo(px - 0.22, 1.35); c.lineTo(px - 0.2, 0.75); c.quadraticCurveTo(px - 0.12, 0.67, px - 0.05, 0.75); c.lineTo(px - 0.04, 1.35); c.closePath(); }); TRAM_RIDERS.push(px); }
   }
   for (const dx of [w * 0.22, w * 0.58]) { D.rect(c, dx, 0.3, 0.9, h - 0.38, STYLE.navy, LW); D.line(c, dx + 0.45, 0.3, dx + 0.45, h - 0.08, LW * 0.7); }
   D.fill(c, STYLE.cream, 0, 1.55, w, 0.1); D.fill(c, INK, 0, h - 0.12, w, 0.12);
@@ -1527,6 +1548,10 @@ let NOPACK = false, FEMALE = false; // FEMALE: la protagonista (capelli lunghi r
 // CROWD: passante di sfondo (0..3): niente zaino, niente maschera chiara, un copricapo suo.
 // Così nessuno si confonde col protagonista, l'unico con la teca accesa e il respiratore chiaro.
 let CROWD = -1;
+let CARRY = 0, CARRY_LOW = false;
+// VESTIZIONE (cutscene di casa): cosa indossa (cappotto, sciarpa, maschera) e pose delle braccia
+// [u, f] del braccio vicino / lontano. null = vestito come in partita
+let DRESS = null;
 let NOPACK_ = 0; // senza zaino: posato sull'hub o persone di sfondo
 // zaino BIONOMAD come teca trasparente: guscio di vetro acceso dalla luce interna, dentro un piccolo
 // ecosistema (terra, muschio, felci e foglie) in controluce. È l'unica cosa luminosa della sagoma.
@@ -1626,8 +1651,13 @@ function drawSide(g, ph, walking, amp = 1) {
     capsule(g, [hx, hy], k, 0.1, 0.086, INK); capsule(g, k, an, 0.086, 0.07, INK); boot(an, l.s, bootC, soleC);
     D.line(g, k[0] - 0.03, k[1] - 0.14, k[0] + 0.02, k[1] - 0.03, 0.02, STYLE.cobaltDark);
   };
-  const arm = (psi, sleeve, cuff, skin) => {
-    const u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
+  const arm = (psi, sleeve, cuff, skin, near = false) => {
+    let u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
+    const dp = DRESS && (near ? DRESS.near : DRESS.far);
+    if (dp) { u = dp[0]; f = dp[1]; }
+    if (DRESS && !DRESS.coat) sleeve = near ? P.hoodie : STYLE.cobaltDark;
+    // braccia che reggono lo zaino davanti al petto (CARRY 0..1) oppure basse in avanti per posarlo (CARRY_LOW)
+    if (CARRY > 0) { const [tu, tf] = CARRY_LOW ? [0.45, 0.65] : [0.7, 1.9]; u += (tu - u) * CARRY; f += (tf - f) * CARRY; }
     const sh = [sx, sy + 0.06], el = [sh[0] + 0.38 * Math.sin(u), sh[1] + 0.38 * Math.cos(u)], wr = [el[0] + 0.32 * Math.sin(f), el[1] + 0.32 * Math.cos(f)];
     capsule(g, sh, el, 0.078, 0.07, sleeve); capsule(g, el, wr, 0.07, 0.062, sleeve);
     capsule(g, wr, [wr[0] + 0.025 * Math.sin(f), wr[1] + 0.025 * Math.cos(f)], 0.066, 0.066, cuff, HLW * 0.8);
@@ -1645,14 +1675,16 @@ function drawSide(g, ph, walking, amp = 1) {
   }
   // giacca aperta sulla felpa, cappuccio dietro il collo
   // cappotto lungo fino a metà coscia: l'orlo dietro si apre un poco col passo
-  { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
-  D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
+  // senza cappotto (prima di vestirsi): solo la felpa, corta fino ai fianchi
+  if (DRESS && !DRESS.coat) D.shape(g, P.hoodie, 0, () => { g.moveTo(sx - 0.13, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.19, sy + 0.25, hx + 0.17, hy + 0.08); g.lineTo(hx - 0.2, hy + 0.08); g.quadraticCurveTo(sx - 0.24, sy + 0.3, sx - 0.13, sy - 0.03); g.closePath(); });
+  else { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
+  if (!DRESS || DRESS.coat) D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
   D.line(g, hx - 0.06, hy - 0.12, hx + 0.08, hy - 0.13, 0.022);
   D.shape(g, P.hoodie, HLW, () => g.ellipse(sx - 0.07, sy - 0.02, 0.12, 0.07, -0.3, 0, Math.PI * 2));
   // collo e testa
   D.poly(g, [[hdx - 0.07, sy + 0.02], [hdx - 0.05, hdy + 0.1], [hdx + 0.06, hdy + 0.12], [hdx + 0.05, sy]], P.neck, HLW * 0.8);
   // sciarpa avvolta al collo, la coda va indietro e si muove col passo
-  { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
+  if (!DRESS || DRESS.scarf) { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
     D.shape(g, P.hoodie, 0, () => { g.moveTo(hdx - 0.1, sy - 0.06); g.quadraticCurveTo(hdx - 0.2, sy + 0.02 + sw, hdx - 0.26, sy + 0.12 + sw); g.lineTo(hdx - 0.21, sy + 0.17 + sw); g.quadraticCurveTo(hdx - 0.2, sy + 0.06, hdx - 0.06, sy); g.closePath(); }); }
   D.shape(g, P.skin, HLW, () => g.ellipse(hdx, hdy, 0.17, 0.2, 0, 0, Math.PI * 2));
   D.poly(g, [[hdx + 0.15, hdy - 0.03], [hdx + 0.23, hdy + 0.06], [hdx + 0.15, hdy + 0.08]], P.skin, HLW * 0.8);
@@ -1677,7 +1709,9 @@ function drawSide(g, ph, walking, amp = 1) {
     else D.shape(g, INK, 0, () => { g.ellipse(hdx - 0.22, hdy - 0.06, 0.07, 0.06, 0, 0, Math.PI * 2); });
     // mascherina di stoffa scura, piatta sul viso: niente respiratore chiaro
     D.shape(g, P.pocket, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.21, hdy + 0.02, hdx + 0.22, hdy + 0.12); g.quadraticCurveTo(hdx + 0.2, hdy + 0.21, hdx + 0.07, hdy + 0.2); g.closePath(); });
-  } else {
+  } else if (!DRESS || DRESS.mask) {
+  // stesso seme per la maschera in ogni fotogramma: i suoi contorni non tremolano camminando
+  const keepMR = inkR; inkR = mulberry32(5150);
   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
@@ -1693,10 +1727,11 @@ function drawSide(g, ph, walking, amp = 1) {
   D.line(g, hdx + 0.05, hdy + 0.02, hdx - 0.14, hdy - 0.05, 0.03, GLOW_HALF);
   D.line(g, hdx + 0.05, hdy + 0.16, hdx - 0.12, hdy + 0.12, 0.026, GLOW_HALF);
   // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
+  inkR = keepMR;
   }
   // cinghia sopra la spalla, poi il braccio vicino
   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
-  arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
+  arm(ph + Math.PI, P.jacket, P.hoodie, P.skin, true);
 }
 // di spalle, per gli eventi sullo zaino
 function drawBack(g) {
@@ -1953,11 +1988,14 @@ const _cn = new THREE.Vector3();
 function swayPlants(pl, dt, amp = 0.5, lit = 1, lean = 0) {
   const u = pl.userData; u.t += dt;
   for (const s of u.sway) { s.p.rotation.z = (Math.sin(u.t * (1.3 + amp) + s.ph) * 0.05 + lean * 0.5) * (0.5 + amp); s.p.rotation.x = Math.sin(u.t * 0.9 + s.ph * 1.7) * 0.03 * (0.5 + amp); }
-  pl.rotation.y = Math.sin(u.t * 0.35) * 0.35;      // il ciuffo gira piano: si vede la profondità
+  pl.rotation.y = Math.sin(u.t * 0.35) * 0.22;      // il ciuffo gira piano: si vede la profondità
   // mai al buio, mai bruciate: le foglie restano scure e leggibili sul vetro chiaro anche a lampada piena
   u.top.intensity = 0.9 + 1.0 * lit;
   // vetro nello spazio del genitore (fermo): x in [-hw, hw], y tra la terra e la cima
   const P = pl.parent; if (!P) return;
+  // matrice di QUESTO fotogramma (non quella vecchia): altrimenti per un istante il vetro
+  // "taglia" le piante nel punto sbagliato e spariscono (scatto quando il pg si gira o si sposta)
+  P.updateWorldMatrix(true, false);
   const y0 = pl.position.y - 0.004, M = P.matrixWorld;
   u.clip[0].set(_cn.set(1, 0, 0), u.hw).applyMatrix4(M); u.clip[1].set(_cn.set(-1, 0, 0), u.hw).applyMatrix4(M);
   u.clip[2].set(_cn.set(0, 1, 0), -y0).applyMatrix4(M); u.clip[3].set(_cn.set(0, -1, 0), y0 + u.hh).applyMatrix4(M);
@@ -2027,6 +2065,7 @@ function brandTexture(name) {
   }
   return brandTex[name];
 }
+const _hp = new THREE.Vector3(), _hw = new THREE.Vector3(), _pp = new THREE.Vector3(), _pl = new THREE.Vector3();
 const SHOW = { cam: null, px: 0, py: 0, decor: [], pose: null, care: null, careAt: -1 };
 const _pk = new THREE.Vector3();
 // il personaggio senza zaino (posato sull'hub): disegnato solo la prima volta che serve
@@ -2046,6 +2085,67 @@ function bareSet() {
   });
   NOPACK = false; Object.assign(L, keep);
   return bare;
+}
+// VESTIZIONE: in casa, prima di uscire, è in felpa (camminata e posa); poi si infila il cappotto,
+// si avvolge la sciarpa e si mette la maschera. Senza zaino (è ancora sull'hub)
+let casual = null, dressFr = null;
+function casualSet() {
+  if (casual) return casual;
+  const L = STYLE.lines, keep = { ...L };
+  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true; DRESS = { coat: false, scarf: false, mask: false };
+  const frame = (draw) => withLines(() => face(HERO_W, HERO_H, draw, 180, 0).map);
+  withBlue(() => {
+    casual = {
+      walk: [...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))),
+      settle: [0, Math.PI].map((ph) => SETTLE.map((a) => frame((g) => drawSide(g, ph, true, a)))),
+      idle: [frame((g) => drawSide(g, 0, false))],
+      back: [frame((g) => drawBack(g))],
+    };
+  });
+  NOPACK = false; DRESS = null; Object.assign(L, keep);
+  return casual;
+}
+// la sequenza: [durata, cosa indossa, braccio vicino [u, f], braccio lontano [u, f]]
+const DRESS_SEQ = [
+  [0.35, { coat: false, scarf: false, mask: false }, null, null],
+  // il cappotto: il braccio lontano entra nella manica dietro la schiena, poi le spalle si sistemano
+  [0.3, { coat: true, scarf: false, mask: false }, null, [-0.55, -0.25]],
+  [0.3, { coat: true, scarf: false, mask: false }, [0.35, 0.9], [-0.35, 0.1]],
+  [0.3, { coat: true, scarf: false, mask: false }, [0.9, 2.7], null],
+  // la sciarpa: la mano gira attorno al collo
+  [0.35, { coat: true, scarf: true, mask: false }, [0.7, 3.6], null],
+  [0.3, { coat: true, scarf: true, mask: false }, [0.55, 3.3], null],
+  // la maschera: la mano sale al viso, la preme, poi scende
+  [0.25, { coat: true, scarf: true, mask: false }, [1.05, 3.05], null],
+  [0.45, { coat: true, scarf: true, mask: true }, [1.25, 3.2], null],
+  [0.25, { coat: true, scarf: true, mask: true }, [0.7, 2.2], null],
+];
+function dressFrames() {
+  if (dressFr) return dressFr;
+  const L = STYLE.lines, keep = { ...L };
+  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true;
+  withBlue(() => { dressFr = DRESS_SEQ.map(([, wear, near, far]) => { DRESS = { ...wear, near, far }; const t = withLines(() => face(HERO_W, HERO_H, (g) => drawSide(g, 0, false), 180, 0).map); DRESS = null; return t; }); });
+  NOPACK = false; Object.assign(L, keep);
+  return dressFr;
+}
+// fotogrammi del personaggio che porta lo zaino in mano: braccia che salgono (reach), camminata
+// con lo zaino davanti, braccia basse per posarlo. Senza zaino sulla schiena (è nelle mani)
+let carry = null;
+function carrySet() {
+  if (carry) return carry;
+  const L = STYLE.lines, keep = { ...L };
+  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true;
+  const frame = (draw) => withLines(() => face(HERO_W, HERO_H, draw, 180, 0).map);
+  withBlue(() => {
+    const at = (c, low, fn) => { CARRY = c; CARRY_LOW = low; const t = frame(fn); CARRY = 0; CARRY_LOW = false; return t; };
+    carry = {
+      reach: [0.35, 0.7, 1].map((c) => at(c, false, (g) => drawSide(g, 0, false))),
+      walk: [...Array(12)].map((_, i) => at(1, false, (g) => drawSide(g, (i / 12) * Math.PI * 2, true, 0.6))),
+      low: [0.5, 1].map((c) => at(c, true, (g) => drawSide(g, 0, false))),
+    };
+  });
+  NOPACK = false; Object.assign(L, keep);
+  return carry;
 }
 function addDecor(list) {
   const made = list.map((d) => {
@@ -2098,7 +2198,7 @@ function npcTexture(k) {
 const npcs = [];
 function addNpc(parent, x, z, k, faceLeft = true) {
   // stessa sagoma dei passanti (niente respiratore chiaro): nessuno si confonde col protagonista
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: crowdSet(k % 4).idle, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: crowdSet(k % 4).idle, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false }));
   const root = new THREE.Group(); root.position.set(x, 0, z); root.scale.setScalar(1.12);
   m.position.y = HERO_H / 2 - 0.05; if (faceLeft) m.scale.x = -1; root.add(m);
   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), flat(INK)); sh.rotation.x = -Math.PI / 2; sh.scale.x = 1.3; sh.position.y = 0.025; root.add(sh);
@@ -2361,12 +2461,15 @@ function buildRoom(kind) {
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(3 * s, 1.8 * s), new THREE.MeshBasicMaterial({ map: roomPoolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.05, z + 0.8); g.add(pool);
     // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia): la teca accesa
-    const pk = new THREE.Group(); pk.position.set(x + 0.8 * s, y, z + 0.75); pk.visible = false; g.add(pk);
-    const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1, plants3d: true }); }, 200, 0, true);
+    // base di ricarica accanto all'hub: lo zaino ci viene posato sopra (striscia di luce quando è in carica)
+    pbox(g, 0.7, 0.55, 0.5, x + 0.8 * s, y + 0.275, z + 0.75, { front: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); D.fill(q, INK, 0, 0, w, 0.05); D.fill(q, STYLE.yellow, w * 0.2, h * 0.3, w * 0.6, 0.035); }, side: STYLE.navy, top: INK, ppu: 80, glow: true });
+    const pk = new THREE.Group(); pk.position.set(x + 0.8 * s, y + 0.55, z + 0.75); pk.visible = false; g.add(pk);
+    // stesso disegno della teca sulla schiena (vetro acceso, piante dipinte, base scura): posata o in
+    // spalla, il BIONOMAD è lo stesso oggetto
+    const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1 }); }, 200, 0, true);
     pkMat.transparent = true; pkMat.alphaTest = 0.4; pkMat.side = THREE.DoubleSide;
-    const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.3, 0.9 * 1.3), pkMat); pkM.position.y = 0.45 * 1.3; pk.add(pkM);
-    // piante 3D sulla terra della teca (stesse dello zaino indossato)
-    const pp = plants3D(1.3); pp.position.set(0, 0.585 + (0.45 - 0.504) * 1.3, 0.03); pk.add(pp); hubPlants.push(pp);
+    const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.1, 0.9 * 1.1), pkMat); pkM.position.y = 0.45 * 1.1; pk.add(pkM);
+
     R0.hubPack = pk;
   };
   if (kind === 'home') {
@@ -2474,7 +2577,7 @@ function buildRoom(kind) {
       if (k >= 0) sitter(sx, z + 0.05, k);
     };
     const sitter = (sx, z, k) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), new THREE.MeshBasicMaterial({ map: seatedTex(k), transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), new THREE.MeshBasicMaterial({ map: seatedTex(k), transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false }));
       m.position.set(sx + 0.1, 0.88, z + 0.27); m.scale.setScalar(1.32); g.add(m);
     };
     const who = [0, -1, 2, 1, -1, 3, 1, -1, 0, 2, -1, 3, 0, -1, 1, 2, -1, 3];
@@ -2503,7 +2606,7 @@ function buildRoom(kind) {
     // in piedi: un paio di passeggeri aggrappati, lontani dal protagonista
     for (const [px, k] of [[760, 1], [1180, 3]]) {
       const set = crowdSet(k);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: set.idle, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: set.idle, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false }));
       m.position.set(at(px), HERO_H / 2 * 1.08 - 0.05, BACK + 1.35); m.scale.setScalar(1.08); g.add(m);
     }
     R0.points = P;
@@ -2618,67 +2721,168 @@ function personTex(k, view, act, chair = false) {
 const roomPeople = [];
 function sitPerson(parent, x, seatY, z, k, view, chair = false) {
   const A = personTex(k, view, 0, chair), B = personTex(k, view, 1, chair), sc = 1.12;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), new THREE.MeshBasicMaterial({ map: A, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), new THREE.MeshBasicMaterial({ map: A, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false }));
   m.scale.setScalar(sc); m.position.set(x, seatY + 0.65 * sc - 0.02, z); parent.add(m);
-  roomPeople.push({ m, A, B, t: Math.random() * 3, per: view === 'back' && chair ? 0.35 + Math.random() * 0.2 : 1.2 + Math.random() * 1.4, on: false });
+  // chi è alla scrivania scrive a raffiche (tasti a ritmo fisso, poi una pausa per leggere);
+  // chi mangia porta la forchetta alla bocca, mastica, e ricomincia con calma
+  const type = view === 'back' && chair;
+  roomPeople.push({ m, A, B, type, t: Math.random() * 4, beat: type ? 0.16 + Math.random() * 0.04 : 0, cyc: type ? 3 + Math.random() * 1.5 : 3.6 + Math.random() * 1.6 });
   return m;
 }
 function updateRoomPeople(dt) {
   for (const p of roomPeople) {
     if (!p.m.parent?.visible) continue;
-    p.t += dt;
-    if (p.t > p.per * (p.on ? 0.6 : 1)) { p.t = 0; p.on = !p.on; p.m.material.map = p.on ? p.B : p.A; }
+    p.t = (p.t + dt) % p.cyc;
+    let on;
+    if (p.type) { const burst = p.cyc * 0.65; on = p.t < burst && Math.floor(p.t / p.beat) % 2 === 1; }
+    else on = p.t < 0.9;   // forchetta su per poco meno di un secondo, poi giù a masticare
+    const map = on ? p.B : p.A;
+    if (p.m.material.map !== map) p.m.material.map = map;
   }
 }
 const crowd = [];
+// PASSANTI CON UNA META: ognuno cammina sul lato destro del suo marciapiede (corsia per verso),
+// rallenta e si ferma al bordo delle strisce quando il semaforo pedonale non è verde, chi deve
+// prendere il bus va alla pensilina e fa la fila finché il bus non arriva (poi sale e sparisce),
+// e nessuno tampona chi gli cammina davanti. Partenze e frenate morbide, fermo = posa ferma.
+const CROWD_LANE = { 1: -4.05, [-1]: -4.45 }, QUEUE_Z = -3.8;
 function makeCrowd() {
   const r = mulberry32(777);
-  const lanes = [-4.05, -4.45];
+  const busX = LEVEL.events[0].x;
   for (let i = 0; i < 14; i++) {
-    const k = i % 4, set = crowdSet(k), still = i % 5 === 4;
-    const mat = new THREE.MeshBasicMaterial({ map: set.walk[0], transparent: true, alphaTest: 0.03, side: THREE.DoubleSide });
+    const k = i % 4, set = crowdSet(k);
+    // 3 in fila alla fermata fin dall'inizio, 2 che stanno andando a prendere il bus, il resto di passaggio
+    const role = i < 3 ? 'queue' : i < 5 ? 'tobus' : 'walk';
+    const mat = new THREE.MeshBasicMaterial({ map: set.walk[0], transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), mat); m.position.y = HERO_H / 2 - 0.05;
+    // disegnati dopo i veli di smog: la nebbia non li sbianca, restano sagome del loro colore
+    m.renderOrder = 10;
     const root = new THREE.Group(); root.add(m);
     const sh = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), flat(INK)); sh.rotation.x = -Math.PI / 2; sh.scale.x = 1.3; sh.position.y = 0.02; sh.material = sh.material.clone(); sh.material.transparent = true; sh.material.opacity = 0.5; root.add(sh);
-    const dir = r() < 0.5 ? -1 : 1, sc = 0.94 + r() * 0.12;
+    let dir = r() < 0.5 ? -1 : 1;
+    const sc = 0.94 + r() * 0.12, cruise = 1.05 + r() * 0.35;
     root.scale.setScalar(sc);
-    // chi aspetta sta sul bordo del nostro marciapiede, dietro al protagonista
-    root.position.set(LEVEL.start + 6 + r() * (LEVEL.end - 10), 0, still ? -1.25 : lanes[i % 2]);
+    let x = LEVEL.start + 4 + ((i - 5) / 9 + r() * 0.08) * (LEVEL.end - 6);
+    if (role === 'tobus') { dir = i === 3 ? 1 : -1; x = busX - dir * (14 + r() * 6); }
+    if (role === 'queue') { dir = -1; x = busX - 0.4 + i * 0.85; }
+    root.position.set(x, 0, role === 'queue' ? QUEUE_Z : CROWD_LANE[dir]);
     m.scale.x = dir;
-    root.userData = { m, set, dir, still, sp: 1.0 + r() * 0.5, ph: r() * 10 };
-    if (still) mat.map = set.idle;
+    root.userData = { m, set, dir, role, cruise, v: role === 'queue' ? 0 : cruise, ph: r() * 10, wait: 0, slot: role === 'queue' ? i : -1 };
+    if (role === 'queue') mat.map = set.idle;
     scene.add(root); crowd.push(root);
   }
 }
+// semaforo pedonale di ogni incrocio: verde, giallo, rosso (stesso ciclo che si vede sul palo)
+const PED_CYCLE = 11;
+const lightState = (i) => { const tl = trafficLights[i]; if (!tl) return 'g'; const g = (S.t + tl.phase * 2) % PED_CYCLE; return g < 4.5 ? 'g' : g < 6 ? 'a' : 'r'; };
+// ostacoli lungo le corsie dei passanti (pensilina, edifici, lampioni, monumenti): un raggio
+// orizzontale per corsia a due altezze; ogni oggetto colpito diventa un tratto "occupato"
+const _ray = new THREE.Raycaster();
+function laneBlocks(z) {
+  const out = [], x0 = LEVEL.start - 30;
+  const skip = (o) => { for (let p = o; p; p = p.parent) if (crowd.includes(p) || p === hero.root) return true; const m = o.material; return !o.visible || !m || m.depthWrite === false || m.blending === THREE.AdditiveBlending || (m.transparent && !m.alphaTest && (m.opacity ?? 1) < 0.9); };
+  for (const y of [0.4, 1.0, 1.7]) {
+    _ray.set(new THREE.Vector3(x0, y, z), new THREE.Vector3(1, 0, 0)); _ray.far = LEVEL.end + 70;
+    const by = new Map();
+    for (const h of _ray.intersectObjects(scene.children, true)) { if (skip(h.object)) continue; const r = by.get(h.object) ?? [Infinity, -Infinity]; r[0] = Math.min(r[0], h.point.x); r[1] = Math.max(r[1], h.point.x); by.set(h.object, r); }
+    for (const [a, b2] of by.values()) out.push([a - 0.55, b2 + 0.55]);
+  }
+  return out;
+}
+const blocked = (list, x) => list.some(([a, b]) => x > a && x < b);
 function updateCrowd(dt, heroX) {
-  if (!crowd.length) withBlue(makeCrowd);
+  if (!crowd.length) {
+    withBlue(makeCrowd);
+    scene.updateMatrixWorld(true);
+    const lanes = new Map();
+    for (const c of crowd) {
+      const z = c.position.z; if (!lanes.has(z)) lanes.set(z, laneBlocks(z));
+      c.userData.blocks = lanes.get(z);
+      for (const zz of Object.values(CROWD_LANE)) if (!lanes.has(zz)) lanes.set(zz, laneBlocks(zz));
+      c.userData.lanes = lanes;
+    }
+  }
   const on = !SHOW.room;
+  const busX = LEVEL.events[0].x, busHere = !!(SHOW.bus && busCar && Math.abs(busCar.position.x - busX) < 3);
+  const queue = crowd.filter((c) => c.userData.role === 'queue').sort((a, b) => a.position.x - b.position.x);
   for (const c of crowd) {
-    const u = c.userData; c.visible = on;
+    const u = c.userData; c.visible = on && !u.gone;
     if (!on) continue;
-    // chi aspetta non resta sulla traiettoria del protagonista: se è troppo vicino scivola via
-    if (u.still) { if (Math.abs(c.position.x - heroX) < 1.2) c.position.z = -1.25 - 0.4 * (1 - Math.abs(c.position.x - heroX) / 1.2); else c.position.z = -1.25; continue; }
-    c.position.x += u.dir * u.sp * dt;
+    // chi è salito sul bus riappare più tardi, in fondo alla via, come un nuovo passante
+    if (u.gone) { u.wait -= dt; if (u.wait <= 0) { u.gone = false; u.role = 'walk'; u.dir = Math.random() < 0.5 ? 1 : -1; c.position.set(u.dir > 0 ? LEVEL.start - 6 : LEVEL.end + 8, 0, CROWD_LANE[u.dir]); u.blocks = u.lanes.get(CROWD_LANE[u.dir]); u.v = u.cruise; u.m.scale.x = u.dir; } continue; }
+    let vt = u.cruise;
+    if (u.role === 'queue') {
+      // in fila: guarda da dove arriva il bus; quando il bus è fermo davanti, sale uno alla volta
+      vt = 0;
+      if (busHere) { u.wait += dt; if (u.wait > 0.6 + queue.indexOf(c) * 0.5) { u.gone = true; u.wait = 18 + Math.random() * 14; u.role = 'walk'; u.slot = -1; } }
+      else u.wait = 0;
+      // ogni tanto qualcuno si stanca di aspettare e se ne va a piedi
+      if (!busHere && queue.length > 3 && queue[queue.length - 1] === c && Math.random() < dt / 25) { u.role = 'walk'; u.dir = 1; c.position.z = CROWD_LANE[1]; u.blocks = u.lanes.get(CROWD_LANE[1]); u.m.scale.x = 1; }
+    } else if (u.role === 'tobus') {
+      // va alla pensilina e si mette in fondo alla fila
+      const back = busX - 0.4 + queue.length * 0.85, d = (back - c.position.x) * u.dir;
+      if (d < 0.1) { u.role = 'queue'; u.v = 0; c.position.z = QUEUE_Z; u.blocks = null; u.dir = -1; u.m.scale.x = -1; c.position.x = back; }
+      else vt = Math.min(u.cruise, d * 0.9 + 0.15);
+      if (u.role === 'tobus' && d < 1.2) c.position.z += (QUEUE_Z - c.position.z) * Math.min(1, dt * 3);
+    }
+    if (u.role !== 'queue') {
+      // semaforo: chi non è già sulle strisce si ferma al bordo finché non torna verde
+      const x = c.position.x;
+      LEVEL.crossings.forEach((cr, i) => {
+        const curb = cr.x - u.dir * 2.7, d = (curb - x) * u.dir;
+        if (d > -0.05 && d < 3.2 && lightState(i) !== 'g') vt = Math.min(vt, Math.max(0, d - 0.05) * 1.1);
+      });
+      // distanza da chi cammina davanti nello stesso verso: rallenta e si accoda, non lo tampona
+      for (const o of crowd) {
+        if (o === c || o.userData.gone || o.position.z !== c.position.z || o.userData.dir !== u.dir) continue;
+        const gap = (o.position.x - x) * u.dir;
+        if (gap > 0 && gap < 1.6) vt = Math.min(vt, Math.max(0, (gap - 0.75) * 1.2));
+      }
+    }
+    // partenze e frenate morbide (accelera piano, frena un po' più deciso)
+    const acc = vt > u.v ? 1.1 : 2.6;
+    u.v += Math.sign(vt - u.v) * Math.min(Math.abs(vt - u.v), acc * dt);
+    c.position.x += u.dir * u.v * dt;
+    // dietro un ostacolo (lampione, edificio) il passante sfuma e riappare oltre
+    const inside = blocked(u.blocks ?? [], c.position.x), mm = u.m.material;
+    mm.opacity += ((inside ? 0 : 1) - mm.opacity) * Math.min(1, dt * 6);
+    c.children[1].material.opacity = 0.5 * mm.opacity;
     if (c.position.x > LEVEL.end + 8) c.position.x = LEVEL.start - 6;
     if (c.position.x < LEVEL.start - 6) c.position.x = LEVEL.end + 8;
-    u.ph += u.sp * dt / 1.25;   // un passo doppio ogni 1.25 m
-    const f = Math.floor((u.ph % 1) * CROWD_N);
-    if (u.m.material.map !== u.set.walk[f]) u.m.material.map = u.set.walk[f];
+    // passi legati alla velocità vera: fermo = posa ferma, niente camminata sul posto
+    if (u.v < 0.12) { if (u.m.material.map !== u.set.idle) u.m.material.map = u.set.idle; u.ph = 0; }
+    else {
+      u.ph += u.v * dt / 1.25;   // un passo doppio ogni 1.25 m
+      const f = Math.floor((u.ph % 1) * CROWD_N);
+      if (u.m.material.map !== u.set.walk[f]) u.m.material.map = u.set.walk[f];
+    }
     c.rotation.y = Math.atan2(camera.position.x - c.position.x, camera.position.z - c.position.z) * 0.6;
   }
 }
 // bus cittadino che arriva, si ferma e riparte (evento alla fermata)
 let busCar = null;
+// passeggeri del tram di Milano (la sagoma si dipinge prima che esistano le persone sedute)
+function tramRiders() {
+  if (!CITY.tram || tram.userData.riders) return; tram.userData.riders = true;
+  withBlue(() => TRAM_RIDERS.forEach((px, n) => {
+    const tx = seatedTex(n % 4).clone(); tx.repeat.set(1, 0.6); tx.offset.set(0, 0.4); tx.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.03 }));
+    // foglio del fianco: x da -6 (coda), y dal tetto (2.6) in giù; vetrata tra 0.3 e 1.35
+    m.position.set(-6 + px + 0.08, 2.6 - 1.35 + 0.45 + 0.02, 1.102); tram.add(m);
+  }));
+}
 function makeBus() {
   // sagoma scura nello smog: unica luce i finestrini, con i passeggeri in controluce
   const g = new THREE.Group();
-  const head = (q, x, y, k) => { D.circle(q, x, y, 0.15 * k, INK, 0); D.shape(q, INK, 0, () => { q.moveTo(x - 0.3 * k, y + 0.9); q.quadraticCurveTo(x - 0.28 * k, y + 0.2, x, y + 0.16); q.quadraticCurveTo(x + 0.28 * k, y + 0.2, x + 0.3 * k, y + 0.9); q.closePath(); }); };
+  const riders = [];
   const side = (q, w, h) => {
     D.fill(q, STYLE.navy, 0, 0, w, h);
     let n = 0;
     for (let x = 0.6; x < w - 1.8; x += 1.5) {
       D.rect(q, x, 0.45, 1.3, 1.15, STYLE.yellow, 0);
-      if ((n++ * 7) % 3) head(q, x + 0.35 + (n % 2) * 0.5, 0.95, 0.9 + (n % 3) * 0.1);
+      // passeggero: schienale disegnato nel vetro, la persona è un piano a parte (stessa sagoma
+      // dei passeggeri dentro il bus, con copricapo e mascherina), non un'ombra piatta
+      if ((n++ * 7) % 3) { const px = x + 0.35 + (n % 2) * 0.4; D.shape(q, STYLE.cobaltDark, 0, () => { q.moveTo(px - 0.22, 1.6); q.lineTo(px - 0.2, 0.98); q.quadraticCurveTo(px - 0.12, 0.9, px - 0.05, 0.98); q.lineTo(px - 0.04, 1.6); q.closePath(); }); riders.push([px, n]); }
       D.fill(q, STYLE.navy, x + 1.3, 0.45, 0.2, 1.15);
     }
     // porta a due ante con i vetri accesi, linea di cintura sotto i finestrini
@@ -2698,8 +2902,23 @@ function makeBus() {
   // fanale posteriore: una piccola luce calda
   pmesh(g, new THREE.BoxGeometry(0.06, 0.4, 0.25), STYLE.yellow, -5.53, 1.0, 1.0, 0);
   pbox(g, 11, 3.1, 2.5, 0, 1.75, 0, { front: side, side: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); D.rect(q, 0.25, 0.4, w - 0.5, 1.25, STYLE.yellow, 0); }, top: STYLE.navy, ppu: 30, glow: true });
+  // passeggeri ai finestrini: la parte alta del passeggero seduto (testa, spalle, braccio)
+  for (const [px, n] of riders) {
+    const src = seatedTex(n % 4), tx = src.clone(); tx.repeat.set(1, 0.6); tx.offset.set(0, 0.4); tx.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.03 }));
+    // il foglio del fianco va da x -5.5 (coda) e da y 3.3 (tetto) in giù; finestrino tra 0.45 e 1.6
+    m.position.set(-5.5 + px + 0.08, 3.3 - 1.6 + 0.45 + 0.02, 1.252); g.add(m);
+  }
   // ruote: dischi pieni con il mozzo appena più chiaro
-  for (const wx of [-3.6, 3.4]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 20), flat(INK)); w.rotation.x = Math.PI / 2; w.position.set(wx, 0.5, 1.15); g.add(w); pmesh(g, new THREE.CircleGeometry(0.16, 14), STYLE.navy, wx, 0.5, 1.33, 0); }
+  const wheels = [];
+  for (const wx of [-3.6, 3.4]) {
+    // ruota: disco pieno con mozzo e cinque bulloni (si vede girare)
+    const w = new THREE.Group(); w.position.set(wx, 0.5, 1.15); w.rotation.x = Math.PI / 2; g.add(w); wheels.push(w);
+    w.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 20), flat(INK)));
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 14), flat(STYLE.navy)); hub.position.y = 0.18; w.add(hub);
+    for (let k = 0; k < 5; k++) { const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 6), flat(STYLE.cobaltMid)); const a = k / 5 * Math.PI * 2; bt.position.set(Math.cos(a) * 0.1, 0.19, Math.sin(a) * 0.1); w.add(bt); }
+  }
+  g.userData.wheels = wheels;
   // fari: un cono di luce morbido davanti, nella nebbia
   const c = document.createElement('canvas'); c.width = 128; c.height = 64;
   const q = c.getContext('2d'), gr = q.createLinearGradient(0, 0, 128, 0);
@@ -2707,7 +2926,9 @@ function makeBus() {
   q.fillStyle = gr; q.beginPath(); q.moveTo(0, 26); q.lineTo(128, 0); q.lineTo(128, 64); q.lineTo(0, 38); q.closePath(); q.fill();
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   beam.position.set(8.4, 0.9, 1.3); g.add(beam);
-  g.position.set(-999, 0, -3.3); g.visible = false; scene.add(g);
+  // corsia davanti alla pensilina: il bus non la attraversa più (cassa un poco più stretta)
+  g.scale.z = 0.92;
+  g.position.set(-999, 0, -2.62); g.visible = false; scene.add(g);
   return g;
 }
 
@@ -2757,7 +2978,29 @@ function resize(w, h) {
 }
 const _pv = new THREE.Vector3();
 
+// porta in memoria (CPU e scheda video) tutto quello che altrimenti si costruirebbe a metà gioco:
+// le quattro stanze, il bus, i passanti, il personaggio senza zaino, il disegno della cura e tutti i
+// fotogrammi. Si chiama durante il caricamento, così camminata e task partono senza scatti
+const _texSeen = new Set();
+function uploadTex(list) { for (const t of list) if (t && !_texSeen.has(t)) { _texSeen.add(t); try { renderer.initTexture(t); } catch (e) { /* texture non ancora pronta */ } } }
+function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, careTex, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : []), ...(carry ? [...carry.reach, ...carry.walk, ...carry.low] : [])]; }
+function warmup() {
+  for (const k of ['home', 'office', 'mensa', 'bus']) if (!ROOMS[k]) buildRoom(k);
+  updateCrowd(0, S.x);
+  bareSet(); carrySet(); casualSet(); dressFrames(); tramRiders();
+  busCar ??= withBlue(makeBus);
+  try { paintCare({ action: 'water', goal: 'water', t: 0, water: 0.5, air: 0.8, light: 0.5, temp: 0.5, tempC: 20, lift: 0, press: 0 }); } catch (e) { /* si disegnerà alla prima cura */ }
+  const maps = [];
+  scene.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) if (m.map) maps.push(m.map); });
+  for (const k in crowdSets) maps.push(...crowdSets[k].walk, crowdSets[k].idle);
+  uploadTex([...maps, ...heroTextures()]);
+  // shader di tutti i materiali compilati adesso, non al primo quadro in cui compaiono
+  const vis = []; scene.traverse((o) => { if (!o.visible) { vis.push(o); o.visible = true; } });
+  try { renderer.compile(scene, camera); } finally { for (const o of vis) o.visible = false; }
+}
+
 return {
+  warmup,
   canvas: renderer.domElement,
   renderer,
   scene,
@@ -2809,14 +3052,21 @@ return {
     }
     if (going) S.vel0 = Math.abs(S.vel);
     let tex;
-    const H = SHOW.bare ? bareSet() : hero;
+    const H = SHOW.casual ? casualSet() : SHOW.bare ? bareSet() : hero;
     if (S.amt >= 0.999) tex = H.walk[Math.floor(((S.phase / (Math.PI * 2)) % 1) * WALK_N) % WALK_N];
     else if (S.amt <= 0.001) tex = H.idle[0];
     else {
       const which = Math.round(S.phase / Math.PI) % 2, k = Math.min(SETTLE.length - 1, Math.floor((1 - S.amt) * SETTLE.length));
       tex = H.settle[which][k];
     }
-    if (SHOW.pose === 'back') tex = (SHOW.bare ? bareSet() : hero).back[0];
+    if (SHOW.pose === 'back') tex = (SHOW.casual ? casualSet() : SHOW.bare ? bareSet() : hero).back[0];
+    // vestizione: la sequenza di gesti, fermo sul posto; alla fine è vestito come in partita
+    if (SHOW.dress) {
+      const dr = SHOW.dress, F = dressFrames(); dr.t += dt;
+      let t = dr.t, i = 0; while (i < DRESS_SEQ.length - 1 && t > DRESS_SEQ[i][0]) { t -= DRESS_SEQ[i][0]; i++; }
+      tex = F[i];
+      if (dr.t > DRESS_SEQ.reduce((a, d) => a + d[0], 0)) { SHOW.dress = null; SHOW.casual = false; tex = bareSet().idle[0]; dr.done?.(); }
+    }
     // cura dello zaino: il disegno si rifà al volo con i valori veri (manopole, acqua, aria)
     if (SHOW.care) {
       const c = SHOW.care;
@@ -2837,7 +3087,9 @@ return {
     hero.flip.scale.y = 1 + (1 - S.amt) * 0.012 * Math.sin(S.t * 2.4);
     hero.flip.scale.x = SHOW.pose === 'back' || SHOW.care ? 1 : S.dir;
     if (hero.packGlow) { const bk = SHOW.pose === 'back' || SHOW.care; hero.packGlow.position.x = bk ? 0 : -0.3; hero.packGlow.position.y = bk ? 1.5 : 1.62; hero.packGlow.material.opacity = 0.42 + 0.1 * Math.sin(performance.now() / 700); hero.packGlow.visible = !SHOW.bare || !!SHOW.care; }
-    hero.root.position.x = S.x;
+    // scarto lasciato dalla posa/presa dello zaino: si assorbe solo camminando (mai uno scatto)
+    if (SHOW.heroOff) { const k = Math.min(Math.abs(SHOW.heroOff), Math.abs(S.vel ?? 0) * 0.55 * dt); SHOW.heroOff -= Math.sign(SHOW.heroOff) * k; if (Math.abs(SHOW.heroOff) < 0.005) SHOW.heroOff = 0; }
+    hero.root.position.x = S.x + (SHOW.heroOff || 0);
     // attraversa la porta: entra nel vano di spalle (uscita) o ne esce verso la stanza (entrata)
     if (SHOW.dw) {
       const w = SHOW.dw, Rm = SHOW.room, zIn = (Rm?.back ?? -4.6) + 0.3, ease = (u) => u * u * (3 - 2 * u);
@@ -2885,32 +3137,61 @@ return {
     hero.root.rotation.y = Math.atan2(camera.position.x - S.x, camera.position.z - (SHOW.hz ?? 0));
     // piante 3D davanti al vetro quando lo zaino si vede di spalle (cura o posa di spalle)
     {
-      const care = hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0];
+      const care = !!SHOW.care || hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0] || SHOW.pose === 'back';
       // durante una task lo zaino è sempre sulla schiena (anche se prima era posato sull'hub)
       packPlants.visible = bk && (!SHOW.bare || care) && hero.mat.opacity > 0.6;
       if (packPlants.visible) {
         const c = SHOW.care;
         // terra della teca: cura (vetro più grande) o posa di spalle; coordinate del foglio → spazio locale
-        packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.03);
-        packPlants.userData.hw = 0.235; packPlants.userData.hh = care ? 0.37 : 0.48;
+        // un poco davanti al foglio: le foglie che girano non finiscono mai dietro al vetro disegnato
+        packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.24);
+        packPlants.userData.hw = 0.205; packPlants.userData.hh = care ? 0.34 : 0.45;
         swayPlants(packPlants, dt, c ? (c.venting || c.hold && c.goal === 'air' ? 2.4 : 0.5) : 0.4, c ? (c.light ?? 1) : 1, c && (c.air ?? 1) < 0.4 ? 0.35 : 0);
       }
       if (SHOW.room?.hubPack) SHOW.room.hubPack.visible = SHOW.bare && !SHOW.care;
       if (SHOW.packFly && SHOW.room?.hubPack) {
-        const f = SHOW.packFly, pk = SHOW.room.hubPack; f.t += dt;
-        const u = Math.min(1, f.t / 0.7), e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
-        const A = f.v ? f.from : f.to, B = f.v ? f.to : f.from;
-        pk.position.lerpVectors(A, B, e); pk.position.y += Math.sin(Math.PI * e) * 0.5;
-        pk.rotation.z = Math.sin(Math.PI * e) * 0.22 * (f.v ? -1 : 1) * hero.flip.scale.x;
-        const sc = f.v ? 0.8 + 0.2 * e : 1 - 0.2 * e; pk.scale.setScalar(sc);
-        // posata: un piccolo assestamento (schiaccia e torna) e la luce delle piante che respira
-        const st = f.t - 0.7;
-        if (f.v && st > 0) { const k = Math.sin(Math.min(1, st / 0.3) * Math.PI) * (1 - Math.min(1, st / 0.3)); pk.scale.set(1 + 0.07 * k, 1 - 0.1 * k, 1); for (const pl of hubPlants) if (pl.parent === pk) pl.userData.top.intensity += 1.5 * Math.max(0, 1 - st / 0.5); }
+        // il personaggio porta lo zaino con le mani: lo toglie dalla schiena, cammina fino alla base,
+        // lo posa e torna al suo posto (ripresa = stessi gesti al contrario)
+        const f = SHOW.packFly, pk = SHOW.room.hubPack, C = carrySet(), B0 = bareSet(); f.t += dt;
+        const sc = hero.root.scale.x, sm = (u) => u * u * (3 - 2 * u), cl = (u) => Math.min(1, Math.max(0, u));
+        const d = f.d, dist = Math.abs(f.stand - f.x0), tw = Math.max(0.05, dist / 1.3);
+        const hold = (hx) => _hp.set(hx + 0.6 * d * sc / 1.12, 1.11, 0.0);
+        const low = (hx) => _hp.set(hx + 0.45 * d * sc / 1.12, 0.62, 0.0);
+        const back = (hx, dd) => _hp.set(hx - 0.34 * dd * sc, 1.29, 0.12);
+        // fasi: [nome, durata]
+        // niente ritorno al punto di partenza: resta dov'è e riparte da lì (non si gira avanti e indietro)
+        const P = f.v ? [['reach', 0.45], ['walk', tw], ['lower', 0.5], ['let', 0.3]] : [['go', tw], ['lift', 0.5], ['up', 0.45]];
+        let t = f.t, i = 0; while (i < P.length - 1 && t > P[i][1]) { t -= P[i][1]; i++; }
+        const [ph, du] = P[i], u = cl(t / du), e = sm(u);
+        let hx = f.x0, face = d, tex = null; const W = _hw.copy(f.homeW);
+        if (ph === 'reach' || ph === 'up') {
+          const k = ph === 'reach' ? e : 1 - e; tex = C.reach[Math.min(2, Math.floor(k * 3))];
+          hx = ph === 'up' ? f.stand : f.x0;
+          const from = back(hx, d).clone(), to = hold(hx).clone(); _pp.lerpVectors(from, to, k); _pp.y += Math.sin(Math.PI * k) * 0.25;
+        } else if (ph === 'walk' || ph === 'go' || ph === 'ret') {
+          const toward = ph !== 'ret'; hx = toward ? f.x0 + (f.stand - f.x0) * e : f.stand + (f.x0 - f.stand) * e; face = toward ? d : -d;
+          const walked = Math.abs(hx - (toward ? f.x0 : f.stand)), carrying = ph === 'walk' || (ph === 'ret' && !f.v);
+          tex = carrying ? C.walk[Math.floor(walked / 1.25 * 12) % 12] : B0.walk[Math.floor(walked / 1.25 * WALK_N) % WALK_N];
+          if (carrying) { face = toward ? d : -d; _pp.copy(hold(hx)); _pp.x = hx + 0.6 * face * sc / 1.12; } else _pp.copy(W);
+        } else {
+          // posa o presa: braccia basse, lo zaino scende (o sale) tra le mani e la base
+          hx = f.stand; const k = ph === 'lower' ? e : ph === 'lift' ? 1 - e : 0;
+          tex = ph === 'let' ? (u < 0.5 ? C.low[0] : B0.idle[0]) : C.low[k > 0.5 ? 1 : 0];
+          if (ph === 'let') _pp.copy(W); else { const from = hold(hx).clone(); _pp.lerpVectors(from, W, k); }
+        }
+        // zaino: posizione nel mondo → spazio della stanza; in mano resta appena dietro al personaggio
+        if (!(ph === 'let' || ((ph === 'go') && true) || (ph === 'ret' && f.v))) _pp.z = hero.root.position.z - 0.06 + (_pp.z ? 0 : 0);
+        _pl.copy(_pp); pk.parent.updateMatrixWorld(); pk.parent.worldToLocal(_pl); pk.position.copy(_pl);
+        pk.rotation.z = 0; pk.scale.setScalar(1);
+        if (ph === 'let') { const k2 = Math.sin(Math.min(1, u / 0.6) * Math.PI) * (1 - Math.min(1, u / 0.6)); pk.scale.set(1 + 0.06 * k2, 1 - 0.09 * k2, 1); }
         pk.visible = true;
-        if (u >= 1 && (!f.v || st > 0.5)) {
-          pk.position.copy(f.to); pk.rotation.z = 0; pk.scale.setScalar(1);
+        hero.root.position.x = hx; hero.flip.scale.x = face; if (tex && hero.mat.map !== tex) hero.mat.map = tex;
+        if (f.t > P.reduce((a2, p2) => a2 + p2[1], 0)) {
+          pk.position.copy(f.to);
           if (!f.v) { SHOW.bare = false; pk.visible = false; }
-          SHOW.packFly = null;
+          // il personaggio resta accanto alla base, rivolto verso di essa; la distanza dal punto
+          // logico si recupera piano mentre torna a camminare
+          SHOW.heroOff = hx - S.x; S.dir = face; hero.flip.scale.x = face; SHOW.packFly = null;
         }
       }
       for (const pl of hubPlants) if (pl.parent?.visible) swayPlants(pl, dt, 0.3, 1);
@@ -2939,19 +3220,39 @@ return {
     roomMark.scale.setScalar(SHOW.markOn ? 1.15 + Math.sin(S.t * 6) * 0.05 : 1);
     if (SHOW.bus) {
       const b = SHOW.bus; b.t += dt;
-      const [t1, t2, t3] = [2.2, 3.0, 5.4];
-      const ease = u => u * u * u * (u * (u * 6 - 15) + 10);
-      const x = b.t < t1 ? b.x - 34 * (1 - ease(Math.min(1, b.t / t1 * 0.5 + 0.5)) ) * 2 : b.t < t2 ? b.x : b.x + 40 * ((b.t - t2) / (t3 - t2)) ** 2;
-      busCar.position.x = x; busCar.position.y = Math.sin(b.t * 2.4) * 0.015;
-      busCar.rotation.z = b.t < t1 ? -0.012 * (1 - b.t / t1) : b.t < t2 ? 0.01 * Math.sin((b.t - t1) / (t2 - t1) * Math.PI) : -0.008;
+      // moto con un po' di fisica: frenata a decelerazione costante fino alla fermata, sosta,
+      // ripartenza in accelerazione. La cassa sta su molle: beccheggia in avanti quando frena,
+      // si siede indietro quando accelera, oscilla e si assesta; piccole buche della strada
+      const [t1, t2, t3] = [2.6, 3.6, 6.2], D = 30, aB = 2 * D / (t1 * t1), aG = 3.2;
+      const x = b.t < t1 ? b.x - 0.5 * aB * (t1 - b.t) ** 2 : b.t < t2 ? b.x : b.x + 0.5 * aG * (b.t - t2) ** 2;
+      const acc = b.t < t1 ? -aB : b.t < t2 ? 0 : aG, vel = b.t < t1 ? aB * (t1 - b.t) : b.t < t2 ? 0 : aG * (b.t - t2);
+      const sp = b.sp ??= { p: 0, pv: 0, y: 0, yv: 0, roll: 0 };
+      const h = Math.min(dt, 1 / 30);
+      // beccheggio (rotazione attorno all'asse z): molla + smorzamento, spinta dall'accelerazione
+      sp.pv += (-60 * sp.p - 7 * sp.pv + 0.0045 * acc) * h; sp.p += sp.pv * h;
+      // sospensione verticale: le buche arrivano solo quando il bus si muove
+      const bump = vel > 0.5 ? (Math.sin(x * 2.1) * Math.sin(x * 0.73)) * 0.012 * Math.min(1, vel / 6) : 0;
+      sp.yv += (-90 * (sp.y - bump) - 9 * sp.yv) * h; sp.y += sp.yv * h;
+      busCar.position.x = x; busCar.position.y = sp.y;
+      busCar.rotation.z = sp.p;
+      // ruote che girano con la strada percorsa
+      for (const w of busCar.userData.wheels ?? []) w.rotation.y = -x / 0.5;
       if (b.t >= t3) { busCar.visible = false; const cb = b.done; SHOW.bus = null; cb?.(); }
     }
     tram.position.x -= dt * 2.5;
     if (tram.position.x < -40) tram.position.x = LEVEL.end + 40;
-    for (const tl of trafficLights) tl.amber.material.color.set(cityColor(Math.sin(S.t * 4.5 + tl.phase) > 0 ? Y : "#10342b"));
-    S.ahead += (S.dir * CAM.ahead - S.ahead) * Math.min(1, dt * 1.6);
+    trafficLights.forEach((tl, i) => {
+      const st = lightState(i);
+      if (tl.st === st) return; tl.st = st;
+      tl.green.material.color.set(cityColor(st === 'g' ? STYLE.signalGreen : '#10342b'));
+      tl.amber.material.color.set(cityColor(st === 'a' ? Y : '#10342b'));
+      tl.red.material.color.set(cityColor(st === 'r' ? STYLE.signalRed : '#10342b'));
+    });
+    // tempo di quadro levigato: un singolo quadro lento non fa più dare uno strattone alla camera
+    S.dts = S.dts ? S.dts + (dt - S.dts) * 0.2 : dt;
+    S.ahead += (S.dir * CAM.ahead - S.ahead) * (1 - Math.exp(-S.dts * 1.6));
     cameraTarget();
-    const k = 1 - Math.exp(-dt * 4);
+    const k = 1 - Math.exp(-S.dts * 4);
     camPos.lerp(wantPos, k);
     camLook.lerp(wantLook, k);
     camera.position.copy(camPos);
@@ -3010,7 +3311,8 @@ return {
   hasRoom(kind) { return ['home', 'office', 'bus', 'mensa'].includes(kind); },
   room(kind) {
     for (const n of streetNpcs.splice(0)) scene.remove(n);
-    SHOW.bare = false; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
+    SHOW.bare = false; SHOW.casual = false; SHOW.dress = null; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
+    SHOW.packFly = null; SHOW.roomAt = S.t;
     if (!kind) { SHOW.room = null; return null; }
     const Rm = ROOMS[kind] ?? buildRoom(kind);
     SHOW.room = Rm; Rm.door && (Rm.door.want = 0, Rm.door.open = 0);
@@ -3035,7 +3337,7 @@ return {
       hero.back[0] = frame((g) => drawBack(g));
     });
     Object.assign(L, keep);
-    bare = null;
+    bare = null; carry = null; casual = null; dressFr = null;
     hero.mat.map = hero.idle[0];
     old.forEach((t) => t.dispose());
   },
@@ -3051,14 +3353,25 @@ return {
   // zaino posato sull'hub: il personaggio cammina senza
   // zaino posato (v = true) o ripreso dall'hub: la teca vola dalla schiena all'hub con un arco
   // morbido, si posa con un piccolo assestamento; ripresa = stesso arco al contrario
+  // in casa prima di vestirsi: felpa senza cappotto, sciarpa e maschera (v = true)
+  casual(v) { SHOW.casual = !!v; if (!v) SHOW.dress = null; },
+  // si veste sul posto (cappotto, sciarpa, maschera); done quando ha finito
+  dress(done) { if (!SHOW.casual) { done?.(); return; } SHOW.dress = { t: 0, done }; },
+  dressTime() { return DRESS_SEQ.reduce((a, d) => a + d[0], 0); },
   bare(v) {
     const pk = SHOW.room?.hubPack;
-    if (!pk || !hero.root.visible || SHOW.bare === v) { SHOW.bare = v; if (pk) pk.visible = v; SHOW.packFly = null; return; }
-    pk.userData.home ??= pk.position.clone();
-    const from = new THREE.Vector3(hero.root.position.x - 0.34 * hero.flip.scale.x * hero.root.scale.x, 1.15 * hero.root.scale.y, hero.root.position.z + 0.15);
-    pk.parent.updateMatrixWorld(); pk.parent.worldToLocal(from);
-    SHOW.packFly = { t: 0, v, from, to: pk.userData.home.clone() };
-    if (v) SHOW.bare = true;   // la teca lascia subito la schiena
+    pk && (pk.userData.home ??= pk.position.clone());
+    // volo solo quando il personaggio è davvero accanto all'hub e la stanza è già in scena:
+    // a inizio scena (o da lontano) lo zaino è subito al suo posto, niente teca che attraversa lo schermo
+    const near = pk && Math.abs(pk.parent.localToWorld(pk.userData.home.clone()).x - hero.root.position.x) < 4.5;
+    const fresh = S.t - (SHOW.roomAt ?? -9) < 0.8;
+    if (!pk || !hero.root.visible || SHOW.bare === v || !near || fresh) { SHOW.bare = v; if (pk) { pk.visible = v; if (pk.userData.home) { pk.position.copy(pk.userData.home); pk.rotation.z = 0; pk.scale.setScalar(1); } } SHOW.packFly = null; return; }
+    pk.parent.updateMatrixWorld();
+    const homeW = pk.parent.localToWorld(pk.userData.home.clone()), x0 = hero.root.position.x, d = homeW.x >= x0 ? 1 : -1;
+    // dove si ferma: con le mani sopra la base di ricarica
+    const stand = homeW.x - 0.45 * d;
+    SHOW.packFly = { t: 0, v, x0, d, stand, homeW, to: pk.userData.home.clone() };
+    if (v) SHOW.bare = true;   // la teca lascia subito la schiena: è nelle mani
     pk.visible = true;
   },
   door(open) { if (SHOW.room?.door) SHOW.room.door.want = open ? 1 : 0; },

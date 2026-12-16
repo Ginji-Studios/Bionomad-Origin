@@ -64,7 +64,9 @@ export class IntroScene extends Phaser.Scene {
     this.points = this.room.points;
     // lo zaino è in carica sull'hub: l'operatore non lo ha ancora addosso
     this.st.bare(true);
-    this.events.once("shutdown", () => { this.st.room(null); this.st.viewTo(null); this.view3d.hide(); });
+    // in felpa: cappotto, sciarpa e maschera li indossa nella scena 2
+    this.st.casual?.(true);
+    this.events.once("shutdown", () => { this.st.casual?.(false); this.st.room(null); this.st.viewTo(null); this.view3d.hide(); });
     this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
     brackets(this);
 
@@ -284,11 +286,18 @@ export class IntroScene extends Phaser.Scene {
       this.time.delayedCall(900, () => this.walk(mid, () => {
         this.walker.frozen = true;
         this.say(m2, 2800);
-        this.time.delayedCall(2900, () => {
+        // si veste mentre si lamenta: cappotto, sciarpa, maschera (animazione della via 3D, se c'è)
+        let dressed = false, waited = false;
+        const next = () => {
+          if (!dressed || !waited) return;
+          this.st.casual?.(false);
           this.walker.frozen = false;
           this.say(TXT.hubLine, 2000);
           this.walk(hub - 90, () => this.setupHub());
-        });
+        };
+        if (this.st.dress) this.st.dress(() => { dressed = true; next(); });
+        else dressed = true;
+        this.time.delayedCall(2900, () => { waited = true; next(); });
       }));
     });
   }

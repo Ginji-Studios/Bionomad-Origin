@@ -145,8 +145,7 @@ export class MenuScene extends Phaser.Scene {
     // voci del menu sul nero dello skyline: la voce attiva è un blocco lime come le lettere di "Each"
     const items = [
       ["GIOCA", () => goTo(this, "TutorialScene", { next: "SetupScene" })],
-      [plantText(), () => this.connect()],
-      ["CREDITI", () => goTo(this, "CreditsScene")]
+      [plantText(), () => this.connect()]
     ];
     this.sel = 0;
     this.buttons = items.map(([label, fn], i) => {
@@ -178,17 +177,22 @@ export class MenuScene extends Phaser.Scene {
     };
     this.select(0);
     // piè di pagina: START del dispositivo o una foglia
-    const hint = mono(130, 456, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
+    const hint = mono(130, 404, "PREMI START O TOCCA UNA FOGLIA", "#A5B5C2", [0, 0.5], 12);
     this.tweens.add({ targets: hint, alpha: 0.35, duration: 1600, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     this.plantBtn = this.buttons[1];
     this.plantLabel = (s) => this.plantBtn.setLabel(s);
     const off = PlantSensors.onChange(() => this.plantLabel(plantText()));
     this.events.once("shutdown", off);
     this.plantLabel(plantText());
+    // riferimenti del progetto in basso a sinistra (al posto della pagina dei crediti)
+    this.add.rectangle(130, 718, 32, 1, 0xf7f0ed, 0.45).setOrigin(0, 0.5).setDepth(22);
+    this.add.text(130, 740, "Laboratorio di Sintesi", { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setDepth(22).setAlpha(0.8);
+    this.add.text(130, 762, "Politecnico di Milano · BIODOM+", { fontFamily: FONT, fontSize: "13px", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setDepth(22).setAlpha(0.5);
     // le foglie scorrono le voci, START conferma
-    plantNav(this, { left: () => this.select((this.sel + 2) % 3), right: () => this.select((this.sel + 1) % 3) });
-    this.input.keyboard.on("keydown-UP", () => this.select((this.sel + 2) % 3));
-    this.input.keyboard.on("keydown-DOWN", () => this.select((this.sel + 1) % 3));
+    const n = this.buttons.length;
+    plantNav(this, { left: () => this.select((this.sel + n - 1) % n), right: () => this.select((this.sel + 1) % n) });
+    this.input.keyboard.on("keydown-UP", () => this.select((this.sel + n - 1) % n));
+    this.input.keyboard.on("keydown-DOWN", () => this.select((this.sel + 1) % n));
     this.input.keyboard.on("keydown-ENTER", () => this.buttons[this.sel].press());
   }
 

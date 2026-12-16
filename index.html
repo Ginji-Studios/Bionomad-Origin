@@ -82,9 +82,9 @@
       #game canvas {
         box-shadow: 0 0 90px 40px rgba(17, 27, 36, 0.92);
       }
+      /* stile illustrato, non pixel art: il canvas scalato resta morbido (niente bordi a scalini) */
       canvas {
-        image-rendering: pixelated;
-        image-rendering: crisp-edges;
+        image-rendering: auto;
       }
       .touch-controls {
         position: fixed;
@@ -171,10 +171,79 @@
       @media (orientation: portrait) {
         .rotate { display: flex; }
       }
+      /* caricamento: la teca BIONOMAD che si accende nella nebbia, il germoglio che cresce,
+         bollicine di ossigeno che salgono. Solo transform/opacity: l'animazione resta fluida anche
+         mentre il gioco costruisce la città (calcoli pesanti sul thread principale) */
+      #o2-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 26px;
+        background: radial-gradient(ellipse 55% 50% at 50% 46%, #1c2b39 0%, #111b24 75%);
+        transition: opacity 0.45s ease;
+      }
+      #o2-loader.done { opacity: 0; pointer-events: none; }
+      #o2-loader.gone { display: none; }
+      #o2-loader .dome { position: relative; width: 120px; height: 150px; }
+      #o2-loader .halo {
+        position: absolute; inset: -60px;
+        background: radial-gradient(circle at 50% 50%, rgba(247, 240, 237, 0.28), rgba(247, 240, 237, 0) 62%);
+        animation: o2halo 1.6s ease-in-out infinite;
+      }
+      #o2-loader svg { position: absolute; inset: 0; overflow: visible; }
+      #o2-loader .sprout { transform-origin: 60px 118px; animation: o2grow 1.6s cubic-bezier(0.3, 0.7, 0.3, 1) infinite; }
+      #o2-loader .glass { animation: o2glass 1.6s ease-in-out infinite; }
+      #o2-loader .bub {
+        position: absolute; left: 50%; bottom: 40px; width: 10px; height: 10px; margin-left: -5px;
+        border-radius: 50%; border: 1.5px solid rgba(247, 240, 237, 0.75); opacity: 0;
+        animation: o2rise 1.6s ease-out infinite;
+      }
+      #o2-loader .bub:nth-child(3) { animation-delay: 0.5s; width: 7px; height: 7px; margin-left: -18px; }
+      #o2-loader .bub:nth-child(4) { animation-delay: 1s; width: 8px; height: 8px; margin-left: 10px; }
+      #o2-loader .label { font-family: "Archivo", "Roboto Mono", sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.4em; color: rgba(247, 240, 237, 0.7); padding-left: 0.4em; }
+      #o2-loader .bar { width: 160px; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(247, 240, 237, 0.12); }
+      #o2-loader .bar span { display: block; width: 40%; height: 100%; border-radius: 2px; background: #f7f0ed; animation: o2bar 1.1s ease-in-out infinite; }
+      @keyframes o2halo { 0%, 100% { opacity: 0.55; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.04); } }
+      @keyframes o2glass { 0%, 100% { opacity: 0.82; } 50% { opacity: 1; } }
+      @keyframes o2grow { 0% { transform: scaleY(0.2); opacity: 0.4; } 45%, 80% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(0.2); opacity: 0.4; } }
+      @keyframes o2rise { 0% { opacity: 0; transform: translateY(0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-120px) scale(1.2); } }
+      @keyframes o2bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { #o2-loader * { animation: none !important; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="o2-loader" aria-label="Caricamento">
+      <div class="dome">
+        <div class="halo"></div>
+        <svg viewBox="0 0 120 150" width="120" height="150">
+          <path class="glass" d="M14 122V62a46 46 0 0 1 92 0v60z" fill="#f7f0ed" />
+          <path d="M14 108h92v14H14z" fill="#7d98ad" opacity="0.55" />
+          <g class="sprout">
+            <path d="M60 118c0-14 1-26 0-38" stroke="#1c2b39" stroke-width="4" fill="none" stroke-linecap="round" />
+            <path d="M60 86c-4-12-16-16-26-12 4 10 14 16 26 12z" fill="#1c2b39" />
+            <path d="M60 80c4-14 18-20 30-14-5 12-18 18-30 14z" fill="#1c2b39" />
+          </g>
+          <rect x="8" y="120" width="104" height="26" rx="8" fill="#111b24" stroke="#547a97" stroke-opacity="0.5" />
+          <circle cx="44" cy="133" r="3" fill="#f7f0ed" /><circle cx="60" cy="133" r="3" fill="#a5b5c2" /><circle cx="76" cy="133" r="3" fill="#a5b5c2" />
+        </svg>
+        <i class="bub"></i><i class="bub"></i><i class="bub"></i>
+      </div>
+      <div class="label">CARICAMENTO</div>
+      <div class="bar"><span></span></div>
+    </div>
+    <script>
+      // il gioco chiama o2Loader.show() prima di un calcolo pesante e o2Loader.hide() quando è pronto
+      window.o2Loader = {
+        el: () => document.getElementById("o2-loader"),
+        show() { const e = this.el(); if (!e) return; e.classList.remove("gone"); void e.offsetWidth; e.classList.remove("done"); },
+        hide() { const e = this.el(); if (!e) return; e.classList.add("done"); setTimeout(() => e.classList.contains("done") && e.classList.add("gone"), 500); }
+      };
+    </script>
     <div class="rotate">
       <div class="phone"></div>
       <div>ruota il tablet<br />in orizzontale</div>

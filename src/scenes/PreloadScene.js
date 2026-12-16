@@ -6,6 +6,7 @@ import { FONT, HEX, txt } from "../ui/hud.js";
 import { preload25 } from "../art/o25.js";
 import { preloadMenuArt } from "../art/menuArt.js";
 import { getStreet3D } from "../world/street3d.js";
+import * as Bio from "../ui/BioPanel.js";
 
 // i font (Archivo per i testi, Roboto Mono di riserva) arrivano da Google Fonts (index.html); se il tablet è offline
 // si usa il monospace di sistema dopo al massimo 3 secondi
@@ -30,6 +31,7 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   async create() {
+    // la scritta resta sotto l'animazione HTML di caricamento (index.html), utile solo se manca
     const label = txt(this, 640, 400, "CARICAMENTO…", { size: 24, origin: 0.5, color: HEX.c3 });
     await loadFont();
     label.setFontFamily(FONT);
@@ -40,6 +42,10 @@ export class PreloadScene extends Phaser.Scene {
     await loadPosters(this);
     // la via 3D di Milano si costruisce adesso, durante il caricamento (serve anche al personaggio della home)
     getStreet3D("milano");
+    // texture dello zaino delle task (le disegna BioPanel): pronte adesso, non alla prima task
+    Bio.warmBioTextures?.(this);
     this.scene.start("MenuScene");
+    // la home è pronta: la teca di caricamento sfuma via
+    window.o2Loader?.hide();
   }
 }

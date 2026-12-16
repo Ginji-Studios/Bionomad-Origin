@@ -1,0 +1,584 @@
+diff --git a/src/scenes/PreloadScene.js b/src/scenes/PreloadScene.js
+index 71e33ca..441abef 100644
+--- a/src/scenes/PreloadScene.js
++++ b/src/scenes/PreloadScene.js
+@@ -6,6 +6,7 @@ import { FONT, HEX, txt } from "../ui/hud.js";
+ import { preload25 } from "../art/o25.js";
+ import { preloadMenuArt } from "../art/menuArt.js";
+ import { getStreet3D } from "../world/street3d.js";
++import * as Bio from "../ui/BioPanel.js";
+ 
+ // i font (Archivo per i testi, Roboto Mono di riserva) arrivano da Google Fonts (index.html); se il tablet è offline
+ // si usa il monospace di sistema dopo al massimo 3 secondi
+@@ -41,6 +42,8 @@ export class PreloadScene extends Phaser.Scene {
+     await loadPosters(this);
+     // la via 3D di Milano si costruisce adesso, durante il caricamento (serve anche al personaggio della home)
+     getStreet3D("milano");
++    // texture dello zaino delle task (le disegna BioPanel): pronte adesso, non alla prima task
++    Bio.warmBioTextures?.(this);
+     this.scene.start("MenuScene");
+     // la home è pronta: la teca di caricamento sfuma via
+     window.o2Loader?.hide();
+diff --git a/src/scenes/SetupScene.js b/src/scenes/SetupScene.js
+index 67ef465..5fe0d84 100644
+--- a/src/scenes/SetupScene.js
++++ b/src/scenes/SetupScene.js
+@@ -12,7 +12,7 @@ import { plantNav } from "../input/plantNav.js";
+ import { brackets, button, C, fadeIn, goTo, HEX, softPanel, txt, VIEW } from "../ui/hud.js";
+ import { paperBox } from "../ui/hud25.js";
+ import { drawBiodomLogo } from "../art/logoPath.js";
+-import { getStreet3D, street3DReady } from "../world/street3d.js";
++import { getStreet3D, street3DReady, currentStreet3D } from "../world/street3d.js";
+ 
+ // scelta in due passi, impaginata come il fascicolo BIONOMAD SYSTEM:
+ // prima la città, poi l'operatore
+@@ -314,7 +314,9 @@ export class SetupScene extends Phaser.Scene {
+     this.foot.setText("");
+     this.layer.removeAll(true);
+     this.tweens.killAll();
+-    const st = getStreet3D(this.city);
++    // anteprime dalla via già pronta: la città scelta si costruisce dopo, quando si conferma il personaggio
++    const cur = street3DReady(this.city) ? { st: getStreet3D(this.city), city: this.city } : currentStreet3D() ?? { st: getStreet3D(this.city), city: this.city };
++    const st = cur.st;
+     const OPS = [["a", "m", "Ragazzo"], ["b", "f", "Ragazza"]];
+     const W = 360, G = 48, H = 548;
+     const x0 = (VIEW.w - (W * 2 + G)) / 2;
+@@ -328,7 +330,7 @@ export class SetupScene extends Phaser.Scene {
+       card.add(g);
+       // il personaggio in controluce, nel cono di luce, con la teca accesa sulla schiena
+       card.add(this.add.image(x + W / 2, y + 236, spotTex(this)).setOrigin(0.5).setAlpha(sel ? 0.9 : 0.45));
+-      const key = `op_preview_${this.city}_${look}`;
++      const key = `op_preview_${cur.city}_${look}`;
+       if (!this.textures.exists(key)) {
+         const cv = st.heroPreview(look);
+         cv._noFilm = true;
+@@ -363,6 +365,7 @@ export class SetupScene extends Phaser.Scene {
+ 
+   // foglia sinistra sulla prima città = si torna al menu
+   move(dir) {
++    if (this.step === "busy") return;
+     if (this.step === "op") {
+       if (dir < 0 && this.op === "a") return this.showCities();
+       const next = dir > 0 ? "b" : "a";
+@@ -379,24 +382,30 @@ export class SetupScene extends Phaser.Scene {
+     if (this.step === "city") {
+       Sfx.confirm();
+       this.op = this.registry.get("operator") ?? "a";
+-      // la via 3D della nuova città si costruisce adesso: prima compare la teca di caricamento
+-      if (!street3DReady(this.city) && window.o2Loader) {
+-        this.step = "busy";
+-        window.o2Loader.show();
+-        setTimeout(() => { this.showOps(); window.o2Loader.hide(); }, 60);
+-        return;
+-      }
+       this.showOps();
+       return;
+     }
++    if (this.step !== "op") return;
+     Sfx.confirm();
+     this.registry.set("origin", this.city);
+     this.registry.set("operator", this.op);
+     startRun(this.registry, this.city);
++    // la via 3D della città scelta si costruisce adesso, dopo il personaggio: sotto la teca di caricamento
++    if (!street3DReady(this.city) && window.o2Loader) {
++      this.step = "busy";
++      window.o2Loader.show();
++      setTimeout(() => {
++        getStreet3D(this.city);
++        window.o2Loader.hide();
++        this.scene.start("IntroScene");
++      }, 60);
++      return;
++    }
+     goTo(this, "IntroScene");
+   }
+ 
+   goBack() {
++    if (this.step === "busy") return;
+     if (this.step === "op") return this.showCities();
+     goTo(this, "MenuScene");
+   }
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index b770054..1e3a0c4 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -21,6 +21,8 @@ function getRenderer() {
+   return RENDERER;
+ }
+ // la via di questa città è già costruita? (se no, costruirla blocca per un attimo il gioco)
++// la via già costruita (qualunque città): per le anteprime che non devono aspettare una costruzione
++export function currentStreet3D() { return INST ? { st: INST, city: INST_CITY } : null; }
+ export function street3DReady(city) { return !!INST && INST_CITY === (CITIES[city] ? city : 'milano'); }
+ export function getStreet3D(city = "milano") {
+   if (!CITIES[city]) city = "milano";
+@@ -331,9 +333,23 @@ function blot(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), fx = x -
+ const LIT = hexRGB(STYLE.yellow), MIN = hexRGB('#f7f0ed'), GLOW_DIM = '#7fc79a', DIM = hexRGB(GLOW_DIM), GLOW_HALF = '#5fa0c8', HALF = hexRGB(GLOW_HALF);
+ function printify(g, W, H, ppu, glow = false) {
+   const img = g.getImageData(0, 0, W, H), d = img.data, P = STYLE.print, s1 = (inkRand() * 4294967295) >>> 0, bs = Math.max(2, ppu * 0.45);
++  // senza grana né macchie il risultato dipende solo dal colore: si calcola una volta per colore
++  // (la teca della cura si ridipinge 12 volte al secondo: così non pesa sul fotogramma)
++  const flat = !P.noise && !P.blotch, memo = flat ? (glow ? PRINT_MEMO_G : PRINT_MEMO) : null;
+   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+     const i = (y * W + x) * 4; if (d[i + 3] < 8) continue;
+     const r = d[i], gg = d[i + 1], b = d[i + 2], F = FAMS[r > gg + 34 ? 1 : 0];
++    let key = 0;
++    if (memo) { key = (r << 16) | (gg << 8) | b; const m = memo.get(key); if (m !== undefined) { d[i] = m >> 16; d[i + 1] = (m >> 8) & 255; d[i + 2] = m & 255; continue; } }
++    const i0 = i;
++    printPx(d, i, r, gg, b, F, x, y, s1, bs, P, glow);
++    if (memo && memo.size < 200000) memo.set(key, (d[i0] << 16) | (d[i0 + 1] << 8) | d[i0 + 2]);
++  }
++  g.putImageData(img, 0, 0);
++}
++const PRINT_MEMO = new Map(), PRINT_MEMO_G = new Map();
++function printPx(d, i, r, gg, b, F, x, y, s1, bs, P, glow) {
++  {
+     const v = (0.3 * r + 0.59 * gg + 0.11 * b - F.L0) / (F.L2 - F.L0) + (hh(x, y, s1) - 0.5) * 2 * P.noise + blot(x / bs, y / bs, s1) * P.blotch;
+     // solo ciò che è acceso (il giallo delle luci, le piante del Bionomad) resta chiaro: il resto è sagoma
+     const lit = Math.abs(r - LIT[0]) + Math.abs(gg - LIT[1]) + Math.abs(b - LIT[2]) < 48;
+@@ -341,19 +357,18 @@ function printify(g, W, H, ppu, glow = false) {
+     // finestre e fughe restano leggibili come lievi rilievi invece che macchie
+     if (lit && v >= 0.72) {
+       // edifici pieni: le finestre accese sono un lume fioco caldo, non macchie azzurre
+-      if (!glow) { const A = F.T[1], k = 0.2; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+-      const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; continue;
++      if (!glow) { const A = F.T[1], k = 0.2; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
++      const c = glow ? MIN : F.T[2]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; return;
+     }
+     // seconda luce della teca (piante sul fondo, dentro il vetro): tono medio, dà profondità
+     // lato in luce delle foglie (volume 2.5D): un tono scuro appena schiarito
+-    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
+-    if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; continue; }
++    if (glow && Math.abs(r - HALF[0]) + Math.abs(gg - HALF[1]) + Math.abs(b - HALF[2]) < 40) { const A = F.T[1], k = 0.22; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
++    if (glow && Math.abs(r - DIM[0]) + Math.abs(gg - DIM[1]) + Math.abs(b - DIM[2]) < 40) { const A = F.T[1], k = 0.5; d[i] = A[0] + (MIN[0] - A[0]) * k; d[i + 1] = A[1] + (MIN[1] - A[1]) * k; d[i + 2] = A[2] + (MIN[2] - A[2]) * k; return; }
+     // edifici come il personaggio: quasi una sola massa scura, i dettagli appena accennati
+     const t0 = Math.max(0, Math.min(1, (v - 0.08) / 0.6)), u = t0 * t0 * (3 - 2 * t0) * (lit ? 1 : F === FAMS[0] ? 0.45 : 0.92);
+     const A = F.T[0], B = F.T[1];
+     d[i] = A[0] + (B[0] - A[0]) * u; d[i + 1] = A[1] + (B[1] - A[1]) * u; d[i + 2] = A[2] + (B[2] - A[2]) * u;
+   }
+-  g.putImageData(img, 0, 0);
+ }
+ function face(w, h, paint, ppu = 48, border = 1, glow = w === 1.4 && h === 2.6) {   // glow: fotogrammi del personaggio (HERO_W × HERO_H) e luci da tenere accese
+   const p = Math.min(ppu, 2040 / w, 2040 / h);
+@@ -1532,6 +1547,9 @@ let NOPACK = false, FEMALE = false; // FEMALE: la protagonista (capelli lunghi r
+ // Così nessuno si confonde col protagonista, l'unico con la teca accesa e il respiratore chiaro.
+ let CROWD = -1;
+ let CARRY = 0, CARRY_LOW = false;
++// VESTIZIONE (cutscene di casa): cosa indossa (cappotto, sciarpa, maschera) e pose delle braccia
++// [u, f] del braccio vicino / lontano. null = vestito come in partita
++let DRESS = null;
+ let NOPACK_ = 0; // senza zaino: posato sull'hub o persone di sfondo
+ // zaino BIONOMAD come teca trasparente: guscio di vetro acceso dalla luce interna, dentro un piccolo
+ // ecosistema (terra, muschio, felci e foglie) in controluce. È l'unica cosa luminosa della sagoma.
+@@ -1631,8 +1649,11 @@ function drawSide(g, ph, walking, amp = 1) {
+     capsule(g, [hx, hy], k, 0.1, 0.086, INK); capsule(g, k, an, 0.086, 0.07, INK); boot(an, l.s, bootC, soleC);
+     D.line(g, k[0] - 0.03, k[1] - 0.14, k[0] + 0.02, k[1] - 0.03, 0.02, STYLE.cobaltDark);
+   };
+-  const arm = (psi, sleeve, cuff, skin) => {
++  const arm = (psi, sleeve, cuff, skin, near = false) => {
+     let u = (0.03 + 0.39 * amp) * Math.sin(psi), f = u + 0.18 + 0.06 + (0.35 * Math.max(0, Math.sin(psi)) - 0.06) * amp;
++    const dp = DRESS && (near ? DRESS.near : DRESS.far);
++    if (dp) { u = dp[0]; f = dp[1]; }
++    if (DRESS && !DRESS.coat) sleeve = near ? P.hoodie : STYLE.cobaltDark;
+     // braccia che reggono lo zaino davanti al petto (CARRY 0..1) oppure basse in avanti per posarlo (CARRY_LOW)
+     if (CARRY > 0) { const [tu, tf] = CARRY_LOW ? [0.45, 0.65] : [0.7, 1.9]; u += (tu - u) * CARRY; f += (tf - f) * CARRY; }
+     const sh = [sx, sy + 0.06], el = [sh[0] + 0.38 * Math.sin(u), sh[1] + 0.38 * Math.cos(u)], wr = [el[0] + 0.32 * Math.sin(f), el[1] + 0.32 * Math.cos(f)];
+@@ -1652,14 +1673,16 @@ function drawSide(g, ph, walking, amp = 1) {
+   }
+   // giacca aperta sulla felpa, cappuccio dietro il collo
+   // cappotto lungo fino a metà coscia: l'orlo dietro si apre un poco col passo
+-  { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
+-  D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
++  // senza cappotto (prima di vestirsi): solo la felpa, corta fino ai fianchi
++  if (DRESS && !DRESS.coat) D.shape(g, P.hoodie, 0, () => { g.moveTo(sx - 0.13, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.19, sy + 0.25, hx + 0.17, hy + 0.08); g.lineTo(hx - 0.2, hy + 0.08); g.quadraticCurveTo(sx - 0.24, sy + 0.3, sx - 0.13, sy - 0.03); g.closePath(); });
++  else { const fl = 0.05 * Math.abs(Math.sin(ph)) * amp; D.shape(g, P.jacket, 0, () => { g.moveTo(sx - 0.12, sy - 0.03); g.lineTo(sx + 0.1, sy - 0.02); g.quadraticCurveTo(sx + 0.2, sy + 0.25, hx + 0.22, hy + 0.04); g.lineTo(hx + 0.24, hy + 0.34); g.quadraticCurveTo(hx, hy + 0.38, hx - 0.25 - fl, hy + 0.36); g.quadraticCurveTo(hx - 0.24, hy, sx - 0.2, sy + 0.08); g.closePath(); }); }
++  if (!DRESS || DRESS.coat) D.poly(g, [[sx + 0.1, sy], [sx + 0.18, sy + 0.2], [hx + 0.22, hy + 0.04], [hx + 0.14, hy + 0.07], [sx + 0.05, sy + 0.08]], P.hoodie, HLW * 0.9);
+   D.line(g, hx - 0.06, hy - 0.12, hx + 0.08, hy - 0.13, 0.022);
+   D.shape(g, P.hoodie, HLW, () => g.ellipse(sx - 0.07, sy - 0.02, 0.12, 0.07, -0.3, 0, Math.PI * 2));
+   // collo e testa
+   D.poly(g, [[hdx - 0.07, sy + 0.02], [hdx - 0.05, hdy + 0.1], [hdx + 0.06, hdy + 0.12], [hdx + 0.05, sy]], P.neck, HLW * 0.8);
+   // sciarpa avvolta al collo, la coda va indietro e si muove col passo
+-  { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
++  if (!DRESS || DRESS.scarf) { const sw = 0.04 * Math.sin(ph * 1) * amp; D.shape(g, P.hoodie, 0, () => g.ellipse(hdx - 0.01, sy - 0.04, 0.13, 0.07, -0.15, 0, Math.PI * 2));
+     D.shape(g, P.hoodie, 0, () => { g.moveTo(hdx - 0.1, sy - 0.06); g.quadraticCurveTo(hdx - 0.2, sy + 0.02 + sw, hdx - 0.26, sy + 0.12 + sw); g.lineTo(hdx - 0.21, sy + 0.17 + sw); g.quadraticCurveTo(hdx - 0.2, sy + 0.06, hdx - 0.06, sy); g.closePath(); }); }
+   D.shape(g, P.skin, HLW, () => g.ellipse(hdx, hdy, 0.17, 0.2, 0, 0, Math.PI * 2));
+   D.poly(g, [[hdx + 0.15, hdy - 0.03], [hdx + 0.23, hdy + 0.06], [hdx + 0.15, hdy + 0.08]], P.skin, HLW * 0.8);
+@@ -1684,7 +1707,7 @@ function drawSide(g, ph, walking, amp = 1) {
+     else D.shape(g, INK, 0, () => { g.ellipse(hdx - 0.22, hdy - 0.06, 0.07, 0.06, 0, 0, Math.PI * 2); });
+     // mascherina di stoffa scura, piatta sul viso: niente respiratore chiaro
+     D.shape(g, P.pocket, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.21, hdy + 0.02, hdx + 0.22, hdy + 0.12); g.quadraticCurveTo(hdx + 0.2, hdy + 0.21, hdx + 0.07, hdy + 0.2); g.closePath(); });
+-  } else {
++  } else if (!DRESS || DRESS.mask) {
+   // stesso seme per la maschera in ogni fotogramma: i suoi contorni non tremolano camminando
+   const keepMR = inkR; inkR = mulberry32(5150);
+   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
+@@ -1706,7 +1729,7 @@ function drawSide(g, ph, walking, amp = 1) {
+   }
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
+-  arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
++  arm(ph + Math.PI, P.jacket, P.hoodie, P.skin, true);
+ }
+ // di spalle, per gli eventi sullo zaino
+ function drawBack(g) {
+@@ -1968,6 +1991,9 @@ function swayPlants(pl, dt, amp = 0.5, lit = 1, lean = 0) {
+   u.top.intensity = 0.9 + 1.0 * lit;
+   // vetro nello spazio del genitore (fermo): x in [-hw, hw], y tra la terra e la cima
+   const P = pl.parent; if (!P) return;
++  // matrice di QUESTO fotogramma (non quella vecchia): altrimenti per un istante il vetro
++  // "taglia" le piante nel punto sbagliato e spariscono (scatto quando il pg si gira o si sposta)
++  P.updateWorldMatrix(true, false);
+   const y0 = pl.position.y - 0.004, M = P.matrixWorld;
+   u.clip[0].set(_cn.set(1, 0, 0), u.hw).applyMatrix4(M); u.clip[1].set(_cn.set(-1, 0, 0), u.hw).applyMatrix4(M);
+   u.clip[2].set(_cn.set(0, 1, 0), -y0).applyMatrix4(M); u.clip[3].set(_cn.set(0, -1, 0), y0 + u.hh).applyMatrix4(M);
+@@ -2058,6 +2084,48 @@ function bareSet() {
+   NOPACK = false; Object.assign(L, keep);
+   return bare;
+ }
++// VESTIZIONE: in casa, prima di uscire, è in felpa (camminata e posa); poi si infila il cappotto,
++// si avvolge la sciarpa e si mette la maschera. Senza zaino (è ancora sull'hub)
++let casual = null, dressFr = null;
++function casualSet() {
++  if (casual) return casual;
++  const L = STYLE.lines, keep = { ...L };
++  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true; DRESS = { coat: false, scarf: false, mask: false };
++  const frame = (draw) => withLines(() => face(HERO_W, HERO_H, draw, 180, 0).map);
++  withBlue(() => {
++    casual = {
++      walk: [...Array(WALK_N)].map((_, i) => frame((g) => drawSide(g, (i / WALK_N) * Math.PI * 2, true))),
++      settle: [0, Math.PI].map((ph) => SETTLE.map((a) => frame((g) => drawSide(g, ph, true, a)))),
++      idle: [frame((g) => drawSide(g, 0, false))],
++      back: [frame((g) => drawBack(g))],
++    };
++  });
++  NOPACK = false; DRESS = null; Object.assign(L, keep);
++  return casual;
++}
++// la sequenza: [durata, cosa indossa, braccio vicino [u, f], braccio lontano [u, f]]
++const DRESS_SEQ = [
++  [0.35, { coat: false, scarf: false, mask: false }, null, null],
++  // il cappotto: il braccio lontano entra nella manica dietro la schiena, poi le spalle si sistemano
++  [0.3, { coat: true, scarf: false, mask: false }, null, [-0.55, -0.25]],
++  [0.3, { coat: true, scarf: false, mask: false }, [0.35, 0.9], [-0.35, 0.1]],
++  [0.3, { coat: true, scarf: false, mask: false }, [0.9, 2.7], null],
++  // la sciarpa: la mano gira attorno al collo
++  [0.35, { coat: true, scarf: true, mask: false }, [0.7, 3.6], null],
++  [0.3, { coat: true, scarf: true, mask: false }, [0.55, 3.3], null],
++  // la maschera: la mano sale al viso, la preme, poi scende
++  [0.25, { coat: true, scarf: true, mask: false }, [1.05, 3.05], null],
++  [0.45, { coat: true, scarf: true, mask: true }, [1.25, 3.2], null],
++  [0.25, { coat: true, scarf: true, mask: true }, [0.7, 2.2], null],
++];
++function dressFrames() {
++  if (dressFr) return dressFr;
++  const L = STYLE.lines, keep = { ...L };
++  Object.assign(L, { wobble: 0.012, gaps: 0.15, pressure: 0.45 }); NOPACK = true;
++  withBlue(() => { dressFr = DRESS_SEQ.map(([, wear, near, far]) => { DRESS = { ...wear, near, far }; const t = withLines(() => face(HERO_W, HERO_H, (g) => drawSide(g, 0, false), 180, 0).map); DRESS = null; return t; }); });
++  NOPACK = false; Object.assign(L, keep);
++  return dressFr;
++}
+ // fotogrammi del personaggio che porta lo zaino in mano: braccia che salgono (reach), camminata
+ // con lo zaino davanti, braccia basse per posarlo. Senza zaino sulla schiena (è nelle mani)
+ let carry = null;
+@@ -2653,38 +2721,58 @@ function sitPerson(parent, x, seatY, z, k, view, chair = false) {
+   const A = personTex(k, view, 0, chair), B = personTex(k, view, 1, chair), sc = 1.12;
+   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), new THREE.MeshBasicMaterial({ map: A, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false }));
+   m.scale.setScalar(sc); m.position.set(x, seatY + 0.65 * sc - 0.02, z); parent.add(m);
+-  roomPeople.push({ m, A, B, t: Math.random() * 3, per: view === 'back' && chair ? 0.35 + Math.random() * 0.2 : 1.2 + Math.random() * 1.4, on: false });
++  // chi è alla scrivania scrive a raffiche (tasti a ritmo fisso, poi una pausa per leggere);
++  // chi mangia porta la forchetta alla bocca, mastica, e ricomincia con calma
++  const type = view === 'back' && chair;
++  roomPeople.push({ m, A, B, type, t: Math.random() * 4, beat: type ? 0.16 + Math.random() * 0.04 : 0, cyc: type ? 3 + Math.random() * 1.5 : 3.6 + Math.random() * 1.6 });
+   return m;
+ }
+ function updateRoomPeople(dt) {
+   for (const p of roomPeople) {
+     if (!p.m.parent?.visible) continue;
+-    p.t += dt;
+-    if (p.t > p.per * (p.on ? 0.6 : 1)) { p.t = 0; p.on = !p.on; p.m.material.map = p.on ? p.B : p.A; }
++    p.t = (p.t + dt) % p.cyc;
++    let on;
++    if (p.type) { const burst = p.cyc * 0.65; on = p.t < burst && Math.floor(p.t / p.beat) % 2 === 1; }
++    else on = p.t < 0.9;   // forchetta su per poco meno di un secondo, poi giù a masticare
++    const map = on ? p.B : p.A;
++    if (p.m.material.map !== map) p.m.material.map = map;
+   }
+ }
+ const crowd = [];
++// PASSANTI CON UNA META: ognuno cammina sul lato destro del suo marciapiede (corsia per verso),
++// rallenta e si ferma al bordo delle strisce quando il semaforo pedonale non è verde, chi deve
++// prendere il bus va alla pensilina e fa la fila finché il bus non arriva (poi sale e sparisce),
++// e nessuno tampona chi gli cammina davanti. Partenze e frenate morbide, fermo = posa ferma.
++const CROWD_LANE = { 1: -4.05, [-1]: -4.45 }, QUEUE_Z = -3.8;
+ function makeCrowd() {
+   const r = mulberry32(777);
+-  const lanes = [-4.05, -4.45];
++  const busX = LEVEL.events[0].x;
+   for (let i = 0; i < 14; i++) {
+-    const k = i % 4, set = crowdSet(k), still = i % 5 === 4;
++    const k = i % 4, set = crowdSet(k);
++    // 3 in fila alla fermata fin dall'inizio, 2 che stanno andando a prendere il bus, il resto di passaggio
++    const role = i < 3 ? 'queue' : i < 5 ? 'tobus' : 'walk';
+     const mat = new THREE.MeshBasicMaterial({ map: set.walk[0], transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false });
+     const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), mat); m.position.y = HERO_H / 2 - 0.05;
+     // disegnati dopo i veli di smog: la nebbia non li sbianca, restano sagome del loro colore
+     m.renderOrder = 10;
+     const root = new THREE.Group(); root.add(m);
+     const sh = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), flat(INK)); sh.rotation.x = -Math.PI / 2; sh.scale.x = 1.3; sh.position.y = 0.02; sh.material = sh.material.clone(); sh.material.transparent = true; sh.material.opacity = 0.5; root.add(sh);
+-    const dir = r() < 0.5 ? -1 : 1, sc = 0.94 + r() * 0.12;
++    let dir = r() < 0.5 ? -1 : 1;
++    const sc = 0.94 + r() * 0.12, cruise = 1.05 + r() * 0.35;
+     root.scale.setScalar(sc);
+-    // chi aspetta sta sul bordo del nostro marciapiede, dietro al protagonista
+-    root.position.set(LEVEL.start + 6 + r() * (LEVEL.end - 10), 0, still ? -1.25 : lanes[i % 2]);
++    let x = LEVEL.start + 4 + ((i - 5) / 9 + r() * 0.08) * (LEVEL.end - 6);
++    if (role === 'tobus') { dir = i === 3 ? 1 : -1; x = busX - dir * (14 + r() * 6); }
++    if (role === 'queue') { dir = -1; x = busX - 0.4 + i * 0.85; }
++    root.position.set(x, 0, role === 'queue' ? QUEUE_Z : CROWD_LANE[dir]);
+     m.scale.x = dir;
+-    root.userData = { m, set, dir, still, sp: 1.0 + r() * 0.5, ph: r() * 10 };
+-    if (still) mat.map = set.idle;
++    root.userData = { m, set, dir, role, cruise, v: role === 'queue' ? 0 : cruise, ph: r() * 10, wait: 0, slot: role === 'queue' ? i : -1 };
++    if (role === 'queue') mat.map = set.idle;
+     scene.add(root); crowd.push(root);
+   }
+ }
++// semaforo pedonale di ogni incrocio: verde, giallo, rosso (stesso ciclo che si vede sul palo)
++const PED_CYCLE = 11;
++const lightState = (i) => { const tl = trafficLights[i]; if (!tl) return 'g'; const g = (S.t + tl.phase * 2) % PED_CYCLE; return g < 4.5 ? 'g' : g < 6 ? 'a' : 'r'; };
+ // ostacoli lungo le corsie dei passanti (pensilina, edifici, lampioni, monumenti): un raggio
+ // orizzontale per corsia a due altezze; ogni oggetto colpito diventa un tratto "occupato"
+ const _ray = new THREE.Raycaster();
+@@ -2708,26 +2796,64 @@ function updateCrowd(dt, heroX) {
+     for (const c of crowd) {
+       const z = c.position.z; if (!lanes.has(z)) lanes.set(z, laneBlocks(z));
+       c.userData.blocks = lanes.get(z);
+-      // chi aspetta non sta mai dentro un oggetto: si sposta al primo punto libero
+-      if (c.userData.still) for (let k = 0; k < 60 && blocked(c.userData.blocks, c.position.x); k++) c.position.x += 0.5;
++      for (const zz of Object.values(CROWD_LANE)) if (!lanes.has(zz)) lanes.set(zz, laneBlocks(zz));
++      c.userData.lanes = lanes;
+     }
+   }
+   const on = !SHOW.room;
++  const busX = LEVEL.events[0].x, busHere = !!(SHOW.bus && busCar && Math.abs(busCar.position.x - busX) < 3);
++  const queue = crowd.filter((c) => c.userData.role === 'queue').sort((a, b) => a.position.x - b.position.x);
+   for (const c of crowd) {
+-    const u = c.userData; c.visible = on;
++    const u = c.userData; c.visible = on && !u.gone;
+     if (!on) continue;
+-    // chi aspetta non resta sulla traiettoria del protagonista: se è troppo vicino scivola via
+-    if (u.still) { if (Math.abs(c.position.x - heroX) < 1.2) c.position.z = -1.25 - 0.4 * (1 - Math.abs(c.position.x - heroX) / 1.2); else c.position.z = -1.25; continue; }
+-    c.position.x += u.dir * u.sp * dt;
+-    // davanti a un ostacolo il passante sfuma nella nebbia e riappare oltre (non lo attraversa)
++    // chi è salito sul bus riappare più tardi, in fondo alla via, come un nuovo passante
++    if (u.gone) { u.wait -= dt; if (u.wait <= 0) { u.gone = false; u.role = 'walk'; u.dir = Math.random() < 0.5 ? 1 : -1; c.position.set(u.dir > 0 ? LEVEL.start - 6 : LEVEL.end + 8, 0, CROWD_LANE[u.dir]); u.blocks = u.lanes.get(CROWD_LANE[u.dir]); u.v = u.cruise; u.m.scale.x = u.dir; } continue; }
++    let vt = u.cruise;
++    if (u.role === 'queue') {
++      // in fila: guarda da dove arriva il bus; quando il bus è fermo davanti, sale uno alla volta
++      vt = 0;
++      if (busHere) { u.wait += dt; if (u.wait > 0.6 + queue.indexOf(c) * 0.5) { u.gone = true; u.wait = 18 + Math.random() * 14; u.role = 'walk'; u.slot = -1; } }
++      else u.wait = 0;
++      // ogni tanto qualcuno si stanca di aspettare e se ne va a piedi
++      if (!busHere && queue.length > 3 && queue[queue.length - 1] === c && Math.random() < dt / 25) { u.role = 'walk'; u.dir = 1; c.position.z = CROWD_LANE[1]; u.blocks = u.lanes.get(CROWD_LANE[1]); u.m.scale.x = 1; }
++    } else if (u.role === 'tobus') {
++      // va alla pensilina e si mette in fondo alla fila
++      const back = busX - 0.4 + queue.length * 0.85, d = (back - c.position.x) * u.dir;
++      if (d < 0.1) { u.role = 'queue'; u.v = 0; c.position.z = QUEUE_Z; u.blocks = null; u.dir = -1; u.m.scale.x = -1; c.position.x = back; }
++      else vt = Math.min(u.cruise, d * 0.9 + 0.15);
++      if (u.role === 'tobus' && d < 1.2) c.position.z += (QUEUE_Z - c.position.z) * Math.min(1, dt * 3);
++    }
++    if (u.role !== 'queue') {
++      // semaforo: chi non è già sulle strisce si ferma al bordo finché non torna verde
++      const x = c.position.x;
++      LEVEL.crossings.forEach((cr, i) => {
++        const curb = cr.x - u.dir * 2.7, d = (curb - x) * u.dir;
++        if (d > -0.05 && d < 3.2 && lightState(i) !== 'g') vt = Math.min(vt, Math.max(0, d - 0.05) * 1.1);
++      });
++      // distanza da chi cammina davanti nello stesso verso: rallenta e si accoda, non lo tampona
++      for (const o of crowd) {
++        if (o === c || o.userData.gone || o.position.z !== c.position.z || o.userData.dir !== u.dir) continue;
++        const gap = (o.position.x - x) * u.dir;
++        if (gap > 0 && gap < 1.6) vt = Math.min(vt, Math.max(0, (gap - 0.75) * 1.2));
++      }
++    }
++    // partenze e frenate morbide (accelera piano, frena un po' più deciso)
++    const acc = vt > u.v ? 1.1 : 2.6;
++    u.v += Math.sign(vt - u.v) * Math.min(Math.abs(vt - u.v), acc * dt);
++    c.position.x += u.dir * u.v * dt;
++    // dietro un ostacolo (lampione, edificio) il passante sfuma e riappare oltre
+     const inside = blocked(u.blocks ?? [], c.position.x), mm = u.m.material;
+     mm.opacity += ((inside ? 0 : 1) - mm.opacity) * Math.min(1, dt * 6);
+     c.children[1].material.opacity = 0.5 * mm.opacity;
+     if (c.position.x > LEVEL.end + 8) c.position.x = LEVEL.start - 6;
+     if (c.position.x < LEVEL.start - 6) c.position.x = LEVEL.end + 8;
+-    u.ph += u.sp * dt / 1.25;   // un passo doppio ogni 1.25 m
+-    const f = Math.floor((u.ph % 1) * CROWD_N);
+-    if (u.m.material.map !== u.set.walk[f]) u.m.material.map = u.set.walk[f];
++    // passi legati alla velocità vera: fermo = posa ferma, niente camminata sul posto
++    if (u.v < 0.12) { if (u.m.material.map !== u.set.idle) u.m.material.map = u.set.idle; u.ph = 0; }
++    else {
++      u.ph += u.v * dt / 1.25;   // un passo doppio ogni 1.25 m
++      const f = Math.floor((u.ph % 1) * CROWD_N);
++      if (u.m.material.map !== u.set.walk[f]) u.m.material.map = u.set.walk[f];
++    }
+     c.rotation.y = Math.atan2(camera.position.x - c.position.x, camera.position.z - c.position.z) * 0.6;
+   }
+ }
+@@ -2736,13 +2862,15 @@ let busCar = null;
+ function makeBus() {
+   // sagoma scura nello smog: unica luce i finestrini, con i passeggeri in controluce
+   const g = new THREE.Group();
+-  const head = (q, x, y, k) => { D.circle(q, x, y, 0.15 * k, INK, 0); D.shape(q, INK, 0, () => { q.moveTo(x - 0.3 * k, y + 0.9); q.quadraticCurveTo(x - 0.28 * k, y + 0.2, x, y + 0.16); q.quadraticCurveTo(x + 0.28 * k, y + 0.2, x + 0.3 * k, y + 0.9); q.closePath(); }); };
++  const riders = [];
+   const side = (q, w, h) => {
+     D.fill(q, STYLE.navy, 0, 0, w, h);
+     let n = 0;
+     for (let x = 0.6; x < w - 1.8; x += 1.5) {
+       D.rect(q, x, 0.45, 1.3, 1.15, STYLE.yellow, 0);
+-      if ((n++ * 7) % 3) head(q, x + 0.35 + (n % 2) * 0.5, 0.95, 0.9 + (n % 3) * 0.1);
++      // passeggero: schienale disegnato nel vetro, la persona è un piano a parte (stessa sagoma
++      // dei passeggeri dentro il bus, con copricapo e mascherina), non un'ombra piatta
++      if ((n++ * 7) % 3) { const px = x + 0.35 + (n % 2) * 0.4; D.shape(q, STYLE.cobaltDark, 0, () => { q.moveTo(px - 0.22, 1.6); q.lineTo(px - 0.2, 0.98); q.quadraticCurveTo(px - 0.12, 0.9, px - 0.05, 0.98); q.lineTo(px - 0.04, 1.6); q.closePath(); }); riders.push([px, n]); }
+       D.fill(q, STYLE.navy, x + 1.3, 0.45, 0.2, 1.15);
+     }
+     // porta a due ante con i vetri accesi, linea di cintura sotto i finestrini
+@@ -2762,6 +2890,13 @@ function makeBus() {
+   // fanale posteriore: una piccola luce calda
+   pmesh(g, new THREE.BoxGeometry(0.06, 0.4, 0.25), STYLE.yellow, -5.53, 1.0, 1.0, 0);
+   pbox(g, 11, 3.1, 2.5, 0, 1.75, 0, { front: side, side: (q, w, h) => { D.fill(q, STYLE.navy, 0, 0, w, h); D.rect(q, 0.25, 0.4, w - 0.5, 1.25, STYLE.yellow, 0); }, top: STYLE.navy, ppu: 30, glow: true });
++  // passeggeri ai finestrini: la parte alta del passeggero seduto (testa, spalle, braccio)
++  for (const [px, n] of riders) {
++    const src = seatedTex(n % 4), tx = src.clone(); tx.repeat.set(1, 0.6); tx.offset.set(0, 0.4); tx.needsUpdate = true;
++    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.03 }));
++    // il foglio del fianco va da x -5.5 (coda) e da y 3.3 (tetto) in giù; finestrino tra 0.45 e 1.6
++    m.position.set(-5.5 + px + 0.08, 3.3 - 1.6 + 0.45 + 0.02, 1.252); g.add(m);
++  }
+   // ruote: dischi pieni con il mozzo appena più chiaro
+   const wheels = [];
+   for (const wx of [-3.6, 3.4]) {
+@@ -2840,7 +2975,7 @@ function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.i
+ function warmup() {
+   for (const k of ['home', 'office', 'mensa', 'bus']) if (!ROOMS[k]) buildRoom(k);
+   updateCrowd(0, S.x);
+-  bareSet(); carrySet();
++  bareSet(); carrySet(); casualSet(); dressFrames();
+   busCar ??= withBlue(makeBus);
+   try { paintCare({ action: 'water', goal: 'water', t: 0, water: 0.5, air: 0.8, light: 0.5, temp: 0.5, tempC: 20, lift: 0, press: 0 }); } catch (e) { /* si disegnerà alla prima cura */ }
+   const maps = [];
+@@ -2905,14 +3040,21 @@ return {
+     }
+     if (going) S.vel0 = Math.abs(S.vel);
+     let tex;
+-    const H = SHOW.bare ? bareSet() : hero;
++    const H = SHOW.casual ? casualSet() : SHOW.bare ? bareSet() : hero;
+     if (S.amt >= 0.999) tex = H.walk[Math.floor(((S.phase / (Math.PI * 2)) % 1) * WALK_N) % WALK_N];
+     else if (S.amt <= 0.001) tex = H.idle[0];
+     else {
+       const which = Math.round(S.phase / Math.PI) % 2, k = Math.min(SETTLE.length - 1, Math.floor((1 - S.amt) * SETTLE.length));
+       tex = H.settle[which][k];
+     }
+-    if (SHOW.pose === 'back') tex = (SHOW.bare ? bareSet() : hero).back[0];
++    if (SHOW.pose === 'back') tex = (SHOW.casual ? casualSet() : SHOW.bare ? bareSet() : hero).back[0];
++    // vestizione: la sequenza di gesti, fermo sul posto; alla fine è vestito come in partita
++    if (SHOW.dress) {
++      const dr = SHOW.dress, F = dressFrames(); dr.t += dt;
++      let t = dr.t, i = 0; while (i < DRESS_SEQ.length - 1 && t > DRESS_SEQ[i][0]) { t -= DRESS_SEQ[i][0]; i++; }
++      tex = F[i];
++      if (dr.t > DRESS_SEQ.reduce((a, d) => a + d[0], 0)) { SHOW.dress = null; SHOW.casual = false; tex = bareSet().idle[0]; dr.done?.(); }
++    }
+     // cura dello zaino: il disegno si rifà al volo con i valori veri (manopole, acqua, aria)
+     if (SHOW.care) {
+       const c = SHOW.care;
+@@ -2933,7 +3075,9 @@ return {
+     hero.flip.scale.y = 1 + (1 - S.amt) * 0.012 * Math.sin(S.t * 2.4);
+     hero.flip.scale.x = SHOW.pose === 'back' || SHOW.care ? 1 : S.dir;
+     if (hero.packGlow) { const bk = SHOW.pose === 'back' || SHOW.care; hero.packGlow.position.x = bk ? 0 : -0.3; hero.packGlow.position.y = bk ? 1.5 : 1.62; hero.packGlow.material.opacity = 0.42 + 0.1 * Math.sin(performance.now() / 700); hero.packGlow.visible = !SHOW.bare || !!SHOW.care; }
+-    hero.root.position.x = S.x;
++    // scarto lasciato dalla posa/presa dello zaino: si assorbe solo camminando (mai uno scatto)
++    if (SHOW.heroOff) { const k = Math.min(Math.abs(SHOW.heroOff), Math.abs(S.vel ?? 0) * 0.55 * dt); SHOW.heroOff -= Math.sign(SHOW.heroOff) * k; if (Math.abs(SHOW.heroOff) < 0.005) SHOW.heroOff = 0; }
++    hero.root.position.x = S.x + (SHOW.heroOff || 0);
+     // attraversa la porta: entra nel vano di spalle (uscita) o ne esce verso la stanza (entrata)
+     if (SHOW.dw) {
+       const w = SHOW.dw, Rm = SHOW.room, zIn = (Rm?.back ?? -4.6) + 0.3, ease = (u) => u * u * (3 - 2 * u);
+@@ -2981,7 +3125,7 @@ return {
+     hero.root.rotation.y = Math.atan2(camera.position.x - S.x, camera.position.z - (SHOW.hz ?? 0));
+     // piante 3D davanti al vetro quando lo zaino si vede di spalle (cura o posa di spalle)
+     {
+-      const care = hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0];
++      const care = !!SHOW.care || hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0] || SHOW.pose === 'back';
+       // durante una task lo zaino è sempre sulla schiena (anche se prima era posato sull'hub)
+       packPlants.visible = bk && (!SHOW.bare || care) && hero.mat.opacity > 0.6;
+       if (packPlants.visible) {
+@@ -3003,13 +3147,15 @@ return {
+         const low = (hx) => _hp.set(hx + 0.45 * d * sc / 1.12, 0.62, 0.0);
+         const back = (hx, dd) => _hp.set(hx - 0.34 * dd * sc, 1.29, 0.12);
+         // fasi: [nome, durata]
+-        const P = f.v ? [['reach', 0.45], ['walk', tw], ['lower', 0.5], ['let', 0.3], ['ret', tw]] : [['go', tw], ['lift', 0.5], ['ret', tw], ['up', 0.45]];
++        // niente ritorno al punto di partenza: resta dov'è e riparte da lì (non si gira avanti e indietro)
++        const P = f.v ? [['reach', 0.45], ['walk', tw], ['lower', 0.5], ['let', 0.3]] : [['go', tw], ['lift', 0.5], ['up', 0.45]];
+         let t = f.t, i = 0; while (i < P.length - 1 && t > P[i][1]) { t -= P[i][1]; i++; }
+         const [ph, du] = P[i], u = cl(t / du), e = sm(u);
+         let hx = f.x0, face = d, tex = null; const W = _hw.copy(f.homeW);
+         if (ph === 'reach' || ph === 'up') {
+           const k = ph === 'reach' ? e : 1 - e; tex = C.reach[Math.min(2, Math.floor(k * 3))];
+-          const from = back(f.x0, d).clone(), to = hold(f.x0).clone(); _pp.lerpVectors(from, to, k); _pp.y += Math.sin(Math.PI * k) * 0.25;
++          hx = ph === 'up' ? f.stand : f.x0;
++          const from = back(hx, d).clone(), to = hold(hx).clone(); _pp.lerpVectors(from, to, k); _pp.y += Math.sin(Math.PI * k) * 0.25;
+         } else if (ph === 'walk' || ph === 'go' || ph === 'ret') {
+           const toward = ph !== 'ret'; hx = toward ? f.x0 + (f.stand - f.x0) * e : f.stand + (f.x0 - f.stand) * e; face = toward ? d : -d;
+           const walked = Math.abs(hx - (toward ? f.x0 : f.stand)), carrying = ph === 'walk' || (ph === 'ret' && !f.v);
+@@ -3031,7 +3177,9 @@ return {
+         if (f.t > P.reduce((a2, p2) => a2 + p2[1], 0)) {
+           pk.position.copy(f.to);
+           if (!f.v) { SHOW.bare = false; pk.visible = false; }
+-          hero.root.position.x = f.x0; SHOW.packFly = null;
++          // il personaggio resta accanto alla base, rivolto verso di essa; la distanza dal punto
++          // logico si recupera piano mentre torna a camminare
++          SHOW.heroOff = hx - S.x; S.dir = face; hero.flip.scale.x = face; SHOW.packFly = null;
+         }
+       }
+       for (const pl of hubPlants) if (pl.parent?.visible) swayPlants(pl, dt, 0.3, 1);
+@@ -3081,7 +3229,13 @@ return {
+     }
+     tram.position.x -= dt * 2.5;
+     if (tram.position.x < -40) tram.position.x = LEVEL.end + 40;
+-    for (const tl of trafficLights) tl.amber.material.color.set(cityColor(Math.sin(S.t * 4.5 + tl.phase) > 0 ? Y : "#10342b"));
++    trafficLights.forEach((tl, i) => {
++      const st = lightState(i);
++      if (tl.st === st) return; tl.st = st;
++      tl.green.material.color.set(cityColor(st === 'g' ? STYLE.signalGreen : '#10342b'));
++      tl.amber.material.color.set(cityColor(st === 'a' ? Y : '#10342b'));
++      tl.red.material.color.set(cityColor(st === 'r' ? STYLE.signalRed : '#10342b'));
++    });
+     // tempo di quadro levigato: un singolo quadro lento non fa più dare uno strattone alla camera
+     S.dts = S.dts ? S.dts + (dt - S.dts) * 0.2 : dt;
+     S.ahead += (S.dir * CAM.ahead - S.ahead) * (1 - Math.exp(-S.dts * 1.6));
+@@ -3145,7 +3299,7 @@ return {
+   hasRoom(kind) { return ['home', 'office', 'bus', 'mensa'].includes(kind); },
+   room(kind) {
+     for (const n of streetNpcs.splice(0)) scene.remove(n);
+-    SHOW.bare = false; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
++    SHOW.bare = false; SHOW.casual = false; SHOW.dress = null; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
+     SHOW.packFly = null; SHOW.roomAt = S.t;
+     if (!kind) { SHOW.room = null; return null; }
+     const Rm = ROOMS[kind] ?? buildRoom(kind);
+@@ -3171,7 +3325,7 @@ return {
+       hero.back[0] = frame((g) => drawBack(g));
+     });
+     Object.assign(L, keep);
+-    bare = null; carry = null;
++    bare = null; carry = null; casual = null; dressFr = null;
+     hero.mat.map = hero.idle[0];
+     old.forEach((t) => t.dispose());
+   },
+@@ -3187,6 +3341,11 @@ return {
+   // zaino posato sull'hub: il personaggio cammina senza
+   // zaino posato (v = true) o ripreso dall'hub: la teca vola dalla schiena all'hub con un arco
+   // morbido, si posa con un piccolo assestamento; ripresa = stesso arco al contrario
++  // in casa prima di vestirsi: felpa senza cappotto, sciarpa e maschera (v = true)
++  casual(v) { SHOW.casual = !!v; if (!v) SHOW.dress = null; },
++  // si veste sul posto (cappotto, sciarpa, maschera); done quando ha finito
++  dress(done) { if (!SHOW.casual) { done?.(); return; } SHOW.dress = { t: 0, done }; },
++  dressTime() { return DRESS_SEQ.reduce((a, d) => a + d[0], 0); },
+   bare(v) {
+     const pk = SHOW.room?.hubPack;
+     pk && (pk.userData.home ??= pk.position.clone());

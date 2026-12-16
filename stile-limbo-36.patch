@@ -1,0 +1,50 @@
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 1e3a0c4..1673fb3 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1482,15 +1482,17 @@ drawBanner(); document.fonts && document.fonts.ready.then(drawBanner);
+ const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true })); banner.position.set(LEVEL.end, 2.9, -1.68); finish.add(banner);
+ 
+ /* tram moderno a pianale ribassato, vetrate continue e muso arrotondato */
++const TRAM_RIDERS = [];
+ const tram = new THREE.Group(); scene.add(tram);
+ withBlue(() => {
+ const L = 12, H = 2.25, Dd = 2.2;
+ const side = (c, w, h) => {
+   D.fill(c, STYLE.cobalt, 0, 0, w, h);
+-  D.rect(c, 0.15, 0.3, w - 0.3, 1.05, STYLE.navy, LW);
++  // vetrate accese come quelle del bus; i passeggeri sono piani a parte (stesse persone sedute del bus)
++  D.rect(c, 0.15, 0.3, w - 0.3, 1.05, STYLE.yellow, LW);
+   for (let x = 0.15; x < w - 0.3; x += 1.5) {
+     D.line(c, x, 0.3, x, 1.35, LW * 0.8);
+-    if (rand() < 0.55) { const px = x + R(0.3, 1.1); D.circle(c, px, 0.85, 0.14, STYLE.yellow, LW * 0.5); D.shape(c, STYLE.yellow, LW * 0.5, () => { c.moveTo(px - 0.3, 1.35); c.quadraticCurveTo(px, 0.95, px + 0.3, 1.35); c.closePath(); }); }
++    if (rand() < 0.55) { const px = x + R(0.3, 1.1); D.shape(c, STYLE.cobaltDark, 0, () => { c.moveTo(px - 0.22, 1.35); c.lineTo(px - 0.2, 0.75); c.quadraticCurveTo(px - 0.12, 0.67, px - 0.05, 0.75); c.lineTo(px - 0.04, 1.35); c.closePath(); }); TRAM_RIDERS.push(px); }
+   }
+   for (const dx of [w * 0.22, w * 0.58]) { D.rect(c, dx, 0.3, 0.9, h - 0.38, STYLE.navy, LW); D.line(c, dx + 0.45, 0.3, dx + 0.45, h - 0.08, LW * 0.7); }
+   D.fill(c, STYLE.cream, 0, 1.55, w, 0.1); D.fill(c, INK, 0, h - 0.12, w, 0.12);
+@@ -2859,6 +2861,16 @@ function updateCrowd(dt, heroX) {
+ }
+ // bus cittadino che arriva, si ferma e riparte (evento alla fermata)
+ let busCar = null;
++// passeggeri del tram di Milano (la sagoma si dipinge prima che esistano le persone sedute)
++function tramRiders() {
++  if (!CITY.tram || tram.userData.riders) return; tram.userData.riders = true;
++  withBlue(() => TRAM_RIDERS.forEach((px, n) => {
++    const tx = seatedTex(n % 4).clone(); tx.repeat.set(1, 0.6); tx.offset.set(0, 0.4); tx.needsUpdate = true;
++    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: 0.03 }));
++    // foglio del fianco: x da -6 (coda), y dal tetto (2.6) in giù; vetrata tra 0.3 e 1.35
++    m.position.set(-6 + px + 0.08, 2.6 - 1.35 + 0.45 + 0.02, 1.102); tram.add(m);
++  }));
++}
+ function makeBus() {
+   // sagoma scura nello smog: unica luce i finestrini, con i passeggeri in controluce
+   const g = new THREE.Group();
+@@ -2975,7 +2987,7 @@ function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.i
+ function warmup() {
+   for (const k of ['home', 'office', 'mensa', 'bus']) if (!ROOMS[k]) buildRoom(k);
+   updateCrowd(0, S.x);
+-  bareSet(); carrySet(); casualSet(); dressFrames();
++  bareSet(); carrySet(); casualSet(); dressFrames(); tramRiders();
+   busCar ??= withBlue(makeBus);
+   try { paintCare({ action: 'water', goal: 'water', t: 0, water: 0.5, air: 0.8, light: 0.5, temp: 0.5, tempC: 20, lift: 0, press: 0 }); } catch (e) { /* si disegnerà alla prima cura */ }
+   const maps = [];

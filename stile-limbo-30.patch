@@ -1,0 +1,27 @@
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 7082c72..bf49b91 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -3068,6 +3068,7 @@ return {
+   room(kind) {
+     for (const n of streetNpcs.splice(0)) scene.remove(n);
+     SHOW.bare = false; hero.root.visible = true; roomMark.visible = false; SHOW.cam = null; SHOW.care = null; SHOW.pose = null; SHOW.dw = null; SHOW.hz = 0; SHOW.hs = 1; SHOW.bob = 0;
++    SHOW.packFly = null; SHOW.roomAt = S.t;
+     if (!kind) { SHOW.room = null; return null; }
+     const Rm = ROOMS[kind] ?? buildRoom(kind);
+     SHOW.room = Rm; Rm.door && (Rm.door.want = 0, Rm.door.open = 0);
+@@ -3110,8 +3111,12 @@ return {
+   // morbido, si posa con un piccolo assestamento; ripresa = stesso arco al contrario
+   bare(v) {
+     const pk = SHOW.room?.hubPack;
+-    if (!pk || !hero.root.visible || SHOW.bare === v) { SHOW.bare = v; if (pk) pk.visible = v; SHOW.packFly = null; return; }
+-    pk.userData.home ??= pk.position.clone();
++    pk && (pk.userData.home ??= pk.position.clone());
++    // volo solo quando il personaggio è davvero accanto all'hub e la stanza è già in scena:
++    // a inizio scena (o da lontano) lo zaino è subito al suo posto, niente teca che attraversa lo schermo
++    const near = pk && Math.abs(pk.parent.localToWorld(pk.userData.home.clone()).x - hero.root.position.x) < 3.5;
++    const fresh = S.t - (SHOW.roomAt ?? -9) < 0.8;
++    if (!pk || !hero.root.visible || SHOW.bare === v || !near || fresh) { SHOW.bare = v; if (pk) { pk.visible = v; if (pk.userData.home) { pk.position.copy(pk.userData.home); pk.rotation.z = 0; pk.scale.setScalar(1); } } SHOW.packFly = null; return; }
+     const from = new THREE.Vector3(hero.root.position.x - 0.34 * hero.flip.scale.x * hero.root.scale.x, 1.15 * hero.root.scale.y, hero.root.position.z + 0.15);
+     pk.parent.updateMatrixWorld(); pk.parent.worldToLocal(from);
+     SHOW.packFly = { t: 0, v, from, to: pk.userData.home.clone() };

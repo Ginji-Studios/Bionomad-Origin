@@ -1,0 +1,79 @@
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index b1d3b10..888c6a6 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -28,6 +28,8 @@ export function getStreet3D(city = "milano") {
+   INST?.dispose();
+   INST = build(city);
+   INST_CITY = city;
++  // tutto pronto subito (siamo sotto la schermata di caricamento): niente costruzioni a metà gioco
++  INST.warmup?.();
+   return INST;
+ }
+ 
+@@ -2364,11 +2366,12 @@ function buildRoom(kind) {
+     pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.05, z + 0.8); g.add(pool);
+     // lo zaino posato sull'hub (si vede solo quando il personaggio lo appoggia): la teca accesa
+     const pk = new THREE.Group(); pk.position.set(x + 0.8 * s, y, z + 0.75); pk.visible = false; g.add(pk);
+-    const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1, plants3d: true }); }, 200, 0, true);
++    // stesso disegno della teca sulla schiena (vetro acceso, piante dipinte, base scura): posata o in
++    // spalla, il BIONOMAD è lo stesso oggetto
++    const pkMat = face(0.5, 0.9, (q, w, h) => { rrect(q, 0.02, h * 0.66, w - 0.04, h * 0.34, 0.05, STYLE.person.backpack); terrarium(q, 0, 0, w, h * 0.7, { lit: 1 }); }, 200, 0, true);
+     pkMat.transparent = true; pkMat.alphaTest = 0.4; pkMat.side = THREE.DoubleSide;
+-    const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.3, 0.9 * 1.3), pkMat); pkM.position.y = 0.45 * 1.3; pk.add(pkM);
+-    // piante 3D sulla terra della teca (stesse dello zaino indossato)
+-    const pp = plants3D(1.3); pp.position.set(0, 0.585 + (0.45 - 0.504) * 1.3, 0.26); pk.add(pp); hubPlants.push(pp);
++    const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.1, 0.9 * 1.1), pkMat); pkM.position.y = 0.45 * 1.1; pk.add(pkM);
++
+     R0.hubPack = pk;
+   };
+   if (kind === 'home') {
+@@ -2800,7 +2803,29 @@ function resize(w, h) {
+ }
+ const _pv = new THREE.Vector3();
+ 
++// porta in memoria (CPU e scheda video) tutto quello che altrimenti si costruirebbe a metà gioco:
++// le quattro stanze, il bus, i passanti, il personaggio senza zaino, il disegno della cura e tutti i
++// fotogrammi. Si chiama durante il caricamento, così camminata e task partono senza scatti
++const _texSeen = new Set();
++function uploadTex(list) { for (const t of list) if (t && !_texSeen.has(t)) { _texSeen.add(t); try { renderer.initTexture(t); } catch (e) { /* texture non ancora pronta */ } } }
++function heroTextures() { return [...hero.walk, ...hero.settle.flat(), ...hero.idle, ...hero.back, careTex, ...(bare ? [...bare.walk, ...bare.settle.flat(), ...bare.idle, ...bare.back] : [])]; }
++function warmup() {
++  for (const k of ['home', 'office', 'mensa', 'bus']) if (!ROOMS[k]) buildRoom(k);
++  updateCrowd(0, S.x);
++  bareSet();
++  busCar ??= withBlue(makeBus);
++  try { paintCare({ action: 'water', goal: 'water', t: 0, water: 0.5, air: 0.8, light: 0.5, temp: 0.5, tempC: 20, lift: 0, press: 0 }); } catch (e) { /* si disegnerà alla prima cura */ }
++  const maps = [];
++  scene.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) if (m.map) maps.push(m.map); });
++  for (const k in crowdSets) maps.push(...crowdSets[k].walk, crowdSets[k].idle);
++  uploadTex([...maps, ...heroTextures()]);
++  // shader di tutti i materiali compilati adesso, non al primo quadro in cui compaiono
++  const vis = []; scene.traverse((o) => { if (!o.visible) { vis.push(o); o.visible = true; } });
++  try { renderer.compile(scene, camera); } finally { for (const o of vis) o.visible = false; }
++}
++
+ return {
++  warmup,
+   canvas: renderer.domElement,
+   renderer,
+   scene,
+@@ -2942,14 +2967,14 @@ return {
+       if (SHOW.room?.hubPack) SHOW.room.hubPack.visible = SHOW.bare && !SHOW.care;
+       if (SHOW.packFly && SHOW.room?.hubPack) {
+         const f = SHOW.packFly, pk = SHOW.room.hubPack; f.t += dt;
+-        const u = Math.min(1, f.t / 0.7), e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
++        const u = Math.min(1, f.t / 1.15), e = u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2;
+         const A = f.v ? f.from : f.to, B = f.v ? f.to : f.from;
+-        pk.position.lerpVectors(A, B, e); pk.position.y += Math.sin(Math.PI * e) * 0.5;
++        pk.position.lerpVectors(A, B, e); pk.position.y += Math.sin(Math.PI * e) * 0.85;
+         pk.rotation.z = Math.sin(Math.PI * e) * 0.22 * (f.v ? -1 : 1) * hero.flip.scale.x;
+         const sc = f.v ? 0.8 + 0.2 * e : 1 - 0.2 * e; pk.scale.setScalar(sc);
+         // posata: un piccolo assestamento (schiaccia e torna) e la luce delle piante che respira
+-        const st = f.t - 0.7;
+-        if (f.v && st > 0) { const k = Math.sin(Math.min(1, st / 0.3) * Math.PI) * (1 - Math.min(1, st / 0.3)); pk.scale.set(1 + 0.07 * k, 1 - 0.1 * k, 1); for (const pl of hubPlants) if (pl.parent === pk) pl.userData.top.intensity += 1.5 * Math.max(0, 1 - st / 0.5); }
++        const st = f.t - 1.15;
++        if (f.v && st > 0) { const k = Math.sin(Math.min(1, st / 0.3) * Math.PI) * (1 - Math.min(1, st / 0.3)); pk.scale.set(1 + 0.07 * k, 1 - 0.1 * k, 1); for (const pl of hubPlants) if (pl.parent === pk) pl.userData.top.intensity += 3 * Math.max(0, 1 - st / 0.6); }
+         pk.visible = true;
+         if (u >= 1 && (!f.v || st > 0.5)) {
+           pk.position.copy(f.to); pk.rotation.z = 0; pk.scale.setScalar(1);

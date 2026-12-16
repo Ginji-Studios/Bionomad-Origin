@@ -186,6 +186,31 @@ function hiCanvas(w, h) {
 }
 
 // lo zaino: guscio bianco, spallacci, finestra di vetro, serbatoio, display
+// texture della penombra attorno allo zaino nelle task (create una volta sola)
+function careTextures(scene) {
+  if (!scene.textures.exists("care_vignette")) {
+    const mk = (key, w, h, stops) => {
+      const cv = document.createElement("canvas");
+      cv.width = w;
+      cv.height = h;
+      cv._noFilm = true;
+      const g = cv.getContext("2d");
+      const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) / 2);
+      stops.forEach(([o, c]) => gr.addColorStop(o, c));
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      scene.textures.addCanvas(key, cv);
+    };
+    mk("care_vignette", 2560, 1600, [[0, "rgba(17,27,36,0)"], [0.16, "rgba(17,27,36,0)"], [0.32, "rgba(17,27,36,0.55)"], [0.6, "rgba(17,27,36,0.82)"], [1, "rgba(17,27,36,0.9)"]]);
+  }
+}
+
+// preparate durante il caricamento, così la prima task non ha uno scatto (le chiama PreloadScene)
+export function warmBioTextures(scene) {
+  packTextures(scene);
+  careTextures(scene);
+}
+
 function packTextures(scene) {
   if (scene.textures.exists("bv_pack2")) return;
   {
@@ -746,21 +771,7 @@ export class BioPanel {
   // fascio di luce sullo zaino: tutto il resto si scurisce (vignetta), sullo zaino un alone chiaro
   // che respira; la posizione segue la proiezione dello zaino nella via 3D
   spotlight3(scene) {
-    if (!scene.textures.exists("care_vignette")) {
-      const mk = (key, w, h, stops) => {
-        const cv = document.createElement("canvas");
-        cv.width = w;
-        cv.height = h;
-        cv._noFilm = true;
-        const g = cv.getContext("2d");
-        const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) / 2);
-        stops.forEach(([o, c]) => gr.addColorStop(o, c));
-        g.fillStyle = gr;
-        g.fillRect(0, 0, w, h);
-        scene.textures.addCanvas(key, cv);
-      };
-      mk("care_vignette", 2560, 1600, [[0, "rgba(17,27,36,0)"], [0.16, "rgba(17,27,36,0)"], [0.32, "rgba(17,27,36,0.55)"], [0.6, "rgba(17,27,36,0.82)"], [1, "rgba(17,27,36,0.9)"]]);
-    }
+    careTextures(scene);
     const at = this.packAt3();
     const vig = scene.add.image(at.x, at.y, "care_vignette").setScrollFactor(0).setDepth(4640).setAlpha(0);
     this.spot3 = [vig];

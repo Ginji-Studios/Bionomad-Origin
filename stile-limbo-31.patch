@@ -1,0 +1,34 @@
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index bf49b91..b1d3b10 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -1955,7 +1955,7 @@ const _cn = new THREE.Vector3();
+ function swayPlants(pl, dt, amp = 0.5, lit = 1, lean = 0) {
+   const u = pl.userData; u.t += dt;
+   for (const s of u.sway) { s.p.rotation.z = (Math.sin(u.t * (1.3 + amp) + s.ph) * 0.05 + lean * 0.5) * (0.5 + amp); s.p.rotation.x = Math.sin(u.t * 0.9 + s.ph * 1.7) * 0.03 * (0.5 + amp); }
+-  pl.rotation.y = Math.sin(u.t * 0.35) * 0.35;      // il ciuffo gira piano: si vede la profondità
++  pl.rotation.y = Math.sin(u.t * 0.35) * 0.22;      // il ciuffo gira piano: si vede la profondità
+   // mai al buio, mai bruciate: le foglie restano scure e leggibili sul vetro chiaro anche a lampada piena
+   u.top.intensity = 0.9 + 1.0 * lit;
+   // vetro nello spazio del genitore (fermo): x in [-hw, hw], y tra la terra e la cima
+@@ -2368,7 +2368,7 @@ function buildRoom(kind) {
+     pkMat.transparent = true; pkMat.alphaTest = 0.4; pkMat.side = THREE.DoubleSide;
+     const pkM = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * 1.3, 0.9 * 1.3), pkMat); pkM.position.y = 0.45 * 1.3; pk.add(pkM);
+     // piante 3D sulla terra della teca (stesse dello zaino indossato)
+-    const pp = plants3D(1.3); pp.position.set(0, 0.585 + (0.45 - 0.504) * 1.3, 0.03); pk.add(pp); hubPlants.push(pp);
++    const pp = plants3D(1.3); pp.position.set(0, 0.585 + (0.45 - 0.504) * 1.3, 0.26); pk.add(pp); hubPlants.push(pp);
+     R0.hubPack = pk;
+   };
+   if (kind === 'home') {
+@@ -2934,8 +2934,9 @@ return {
+       if (packPlants.visible) {
+         const c = SHOW.care;
+         // terra della teca: cura (vetro più grande) o posa di spalle; coordinate del foglio → spazio locale
+-        packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.03);
+-        packPlants.userData.hw = 0.235; packPlants.userData.hh = care ? 0.37 : 0.48;
++        // un poco davanti al foglio: le foglie che girano non finiscono mai dietro al vetro disegnato
++        packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.24);
++        packPlants.userData.hw = 0.205; packPlants.userData.hh = care ? 0.34 : 0.45;
+         swayPlants(packPlants, dt, c ? (c.venting || c.hold && c.goal === 'air' ? 2.4 : 0.5) : 0.4, c ? (c.light ?? 1) : 1, c && (c.air ?? 1) < 0.4 ? 0.35 : 0);
+       }
+       if (SHOW.room?.hubPack) SHOW.room.hubPack.visible = SHOW.bare && !SHOW.care;
