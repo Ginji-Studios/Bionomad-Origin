@@ -27,24 +27,24 @@ const STEPS = [
     id: "walk",
     title: "Cammina",
     text: "Tocca la foglia destra della pianta per andare avanti, quella sinistra per tornare indietro.",
-    real: ["PIANTA VERA", "Foglia destra · sinistra", "leaf"],
-    keys: ["TASTIERA", "Frecce → e ←", "key"],
+    real: ["PIANTA VERA", "Foglia destra · sinistra", "leaf", "both"],
+    keys: ["TASTIERA", "Frecce → e ←", "key", ["←", "→"]],
     screen: ["SCHERMO", "Tieni premuto ▶ o ◀", "pad"]
   },
   {
     id: "circle",
     title: "Sali sul cerchio",
     text: "Il cerchio a terra indica dove andare. Quando ci sei sopra, l'azione parte da sola.",
-    real: ["PIANTA VERA", "Foglia destra", "leaf"],
-    keys: ["TASTIERA", "Freccia →", "key"],
+    real: ["PIANTA VERA", "Foglia destra", "leaf", "right"],
+    keys: ["TASTIERA", "Freccia →", "key", ["→"]],
     screen: ["SCHERMO", "Tieni premuto ▶", "pad"]
   },
   {
     id: "water",
     title: "Annaffia la pianta",
     text: "La terra è secca. Premi ACQUA una volta sola: con due la terra si allaga.",
-    real: ["BIONOMAD", "Premi ACQUA 1 volta", "button"],
-    keys: ["TASTIERA", "Premi R 1 volta", "key"],
+    real: ["BIONOMAD", "Premi ACQUA 1 volta", "button", "drop"],
+    keys: ["TASTIERA", "Premi R 1 volta", "key", ["R"]],
     screen: ["SCHERMO", "Tocca 1 volta", "tap"],
     lamp: "I"
   },
@@ -52,8 +52,8 @@ const STEPS = [
     id: "air",
     title: "Pulisci l'aria",
     text: "L'aria nel vetro è viziata. Tieni premuto ARIA: la ventola gira finché non lo lasci.",
-    real: ["BIONOMAD", "Tieni premuto ARIA", "button"],
-    keys: ["TASTIERA", "Tieni premuto V", "key"],
+    real: ["BIONOMAD", "Tieni premuto ARIA", "button", "fan"],
+    keys: ["TASTIERA", "Tieni premuto V", "key", ["V"]],
     screen: ["SCHERMO", "Tieni il dito qui", "tap"],
     lamp: "A"
   },
@@ -61,24 +61,24 @@ const STEPS = [
     id: "light",
     title: "Regola la luce",
     text: "Gira la manopola LUCE e porta l'indicatore nella fascia chiara della barra.",
-    real: ["BIONOMAD", "Gira la manopola LUCE", "knob"],
-    keys: ["TASTIERA", "L più luce · K meno", "key"],
+    real: ["BIONOMAD", "Gira la manopola LUCE", "knob", "sun"],
+    keys: ["TASTIERA", "L più luce · K meno", "key", ["K", "L"]],
     screen: ["SCHERMO", "Tocca ◀ meno · più ▶", "turn"]
   },
   {
     id: "temp",
     title: "Scalda lo zaino",
     text: "Fuori fa freddo. Gira la manopola TEMP finché il display segna tra 17 e 25 °C.",
-    real: ["BIONOMAD", "Gira la manopola TEMP", "knob"],
-    keys: ["TASTIERA", "W più caldo · S freddo", "key"],
+    real: ["BIONOMAD", "Gira la manopola TEMP", "knob", "temp"],
+    keys: ["TASTIERA", "W più caldo · S freddo", "key", ["S", "W"]],
     screen: ["SCHERMO", "Tocca ◀ freddo · caldo ▶", "turn"]
   },
   {
     id: "start",
     title: "Pronto a partire",
     text: "Premi START per scegliere la città. Durante la partita START mette in pausa.",
-    real: ["BIONOMAD", "Premi START", "button"],
-    keys: ["TASTIERA", "Premi INVIO", "key"],
+    real: ["BIONOMAD", "Premi START", "button", "play"],
+    keys: ["TASTIERA", "Premi INVIO", "key", ["INVIO"]],
     screen: ["SCHERMO", "Tocca qui", "tap"],
     lamp: "S"
   }
@@ -176,72 +176,26 @@ export class TutorialScene extends Phaser.Scene {
     this.titleT = this.add.text(X + 28, Y + 62, s.title, { fontFamily: FONT, fontSize: "38px", fontStyle: "bold", color: HEX.lime, resolution: 2 }).setOrigin(0, 0.5);
     this.ui.add(this.titleT);
     this.ui.add(this.add.text(X + 28, Y + 96, s.text, { fontFamily: FONT, fontSize: "18px", color: "#F7F0ED", wordWrap: { width: W - 56 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0).setAlpha(0.8));
-    // i tre modi di dare il comando, affiancati
-    const cw = (W - 56 - 2 * 16) / 3;
-    [s.real, s.keys, s.screen].forEach(([label, how, icon], k) => this.chip(X + 28 + k * (cw + 16), Y + 156, cw, 60, label, how, icon, k === 2));
+    // due modi di dare il comando, affiancati: la pianta (o il BIONOMAD) e la tastiera
+    const cw = (W - 56 - 16) / 2;
+    [s.real, s.keys].forEach(([label, how, icon, extra], k) => this.chip(X + 28 + k * (cw + 16), Y + 156, cw, 60, label, how, icon, extra));
   }
 
-  // un riquadro: etichetta, icona, gesto. Il riquadro SCHERMO è anche un tasto vero.
-  chip(x, y, w, h, label, how, icon, touch) {
+  // un riquadro: icona disegnata, etichetta, gesto
+  chip(x, y, w, h, label, how, icon, extra) {
     const g = this.add.graphics();
     // riquadro morbido: vetro più scuro, filo chiaro appena visibile
     g.fillStyle(C.night, 0.55);
     g.fillRoundedRect(x, y, w, h, 12);
     g.lineStyle(1, C.mineral, 0.15);
     g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 12);
-    const ix = x + 32, iy = y + h / 2;
-    g.fillStyle(C.lime, 1);
-    g.lineStyle(2, C.lime, 1);
-    if (icon === "leaf") {
-      g.fillEllipse(ix, iy, 34, 16);
-      g.lineStyle(2, C.night, 1);
-      g.lineBetween(ix - 14, iy, ix + 14, iy);
-    } else if (icon === "key") {
-      g.fillRoundedRect(ix - 16, iy - 14, 32, 28, 5);
-      g.fillStyle(C.night, 1);
-      g.fillRoundedRect(ix - 12, iy - 11, 24, 18, 3);
-    } else if (icon === "button") {
-      g.fillStyle(C.mineral, 0.12);
-      g.fillCircle(ix, iy, 20);
-      g.fillStyle(C.mineral, 0.9);
-      g.fillCircle(ix, iy, 11);
-      g.lineStyle(1.5, C.mineral, 0.6);
-      g.strokeCircle(ix, iy, 16);
-    } else if (icon === "knob") {
-      g.strokeCircle(ix, iy, 15);
-      g.fillCircle(ix, iy, 9);
-      g.lineStyle(3, C.night, 1);
-      g.lineBetween(ix, iy, ix + 6, iy - 6);
-    } else {
-      g.strokeRoundedRect(ix - 18, iy - 14, 36, 28, 5);
-      g.fillTriangle(ix - 5, iy - 7, ix - 5, iy + 7, ix + 7, iy);
-    }
     this.ui.add(g);
-    this.ui.add(this.add.text(x + 62, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
-    this.ui.add(this.add.text(x + 62, y + 40, how, { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: HEX.cream, resolution: 2 }).setOrigin(0, 0.5));
-    if (!touch) return;
-    const id = STEPS[this.i].id;
-    const z = this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
-    this.ui.add(z);
-    // tocco sul riquadro = lo stesso comando del dispositivo
-    const left = (p) => p.x < x + w / 2;
-    z.on("pointerdown", (p) => {
-      if (id === "water") this._simIrr = true;
-      else if (id === "air") this._simAir = true;
-      else if (id === "light") this.bio.lightDir = left(p) ? -1 : 1;
-      else if (id === "temp") this.bio.knobDir = left(p) ? -1 : 1;
-      else if (id === "start") this.onStart();
-      else if (id === "walk" || id === "circle") this.pad.st.right = true;
-    });
-    const up = () => {
-      this._simIrr = false;
-      this._simAir = false;
-      this.bio.lightDir = 0;
-      this.bio.knobDir = 0;
-      this.pad.st.right = false;
-    };
-    z.on("pointerup", up);
-    z.on("pointerout", up);
+    const key = tutIcon(this, icon, extra);
+    const img = this.add.image(x + 12, y + h / 2, key).setOrigin(0, 0.5).setDisplaySize(this.textures.get(key).source[0].width / 2, 48);
+    this.ui.add(img);
+    const tx = x + 24 + img.displayWidth;
+    this.ui.add(this.add.text(tx, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
+    this.ui.add(this.add.text(tx, y + 40, how, { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: HEX.cream, resolution: 2 }).setOrigin(0, 0.5));
   }
 
   // passo superato: la scheda lo dice, bollicine di O₂ dallo zaino, poi il passo dopo
@@ -250,6 +204,11 @@ export class TutorialScene extends Phaser.Scene {
     this.done = true;
     Sfx.confirm?.();
     this.titleT.setText(`${STEPS[this.i].title}  ✓`);
+    // passo riuscito: il titolo respira, la teca si accende e le luci salgono dallo zaino
+    this.tweens.killTweensOf(this.titleT);
+    this.titleT.setScale(1);
+    this.tweens.add({ targets: this.titleT, scale: 1.08, duration: 260, yoyo: true, ease: "Sine.easeInOut" });
+    this.st.celebrate?.();
     this.bubbles();
     this.time.delayedCall(1100, () => {
       if (this.i < STEPS.length - 1) this.show(this.i + 1);
@@ -334,4 +293,73 @@ export class TutorialScene extends Phaser.Scene {
     if (s.id !== "water") this._irr0 = undefined;
     this.st.frame(dt, this.x, this.vel);
   }
+}
+
+// icone dei comandi, disegnate su canvas (curve morbide, bianco minerale, piccolo alone)
+// leaf: pianta in vaso con la foglia da toccare accesa; key: tasti veri con la lettera;
+// button/knob: il comando del BIONOMAD con il suo simbolo (goccia, ventola, sole, termometro, play)
+function tutIcon(scene, icon, extra) {
+  const tag = `tut_${icon}_${Array.isArray(extra) ? extra.join("") : extra ?? ""}`;
+  if (scene.textures.exists(tag)) return tag;
+  const S = 2, H = 48 * S;
+  const caps = icon === "key" ? (extra ?? ["?"]) : null;
+  const capW = (t) => (t.length > 1 ? 30 + t.length * 9 : 34) * S;
+  const W = caps ? caps.reduce((a, t) => a + capW(t), 0) + (caps.length - 1) * 6 * S + 8 * S : 52 * S;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const q = c.getContext("2d");
+  const M = "#F7F0ED", DIM = "rgba(247,240,237,0.35)", NIGHT = "#111B24";
+  q.lineCap = "round"; q.lineJoin = "round";
+  const glow = (on) => { q.shadowColor = on ? "rgba(247,240,237,0.8)" : "transparent"; q.shadowBlur = on ? 10 * S : 0; };
+  const rr = (x, y, w, h, r) => { q.beginPath(); q.moveTo(x + r, y); q.arcTo(x + w, y, x + w, y + h, r); q.arcTo(x + w, y + h, x, y + h, r); q.arcTo(x, y + h, x, y, r); q.arcTo(x, y, x + w, y, r); q.closePath(); };
+  const cx = W / 2, cy = H / 2;
+  if (icon === "leaf") {
+    // vaso
+    q.fillStyle = DIM; q.beginPath(); q.moveTo(cx - 11 * S, cy + 8 * S); q.lineTo(cx + 11 * S, cy + 8 * S); q.lineTo(cx + 8 * S, cy + 21 * S); q.lineTo(cx - 8 * S, cy + 21 * S); q.closePath(); q.fill();
+    q.strokeStyle = M; q.lineWidth = 2 * S; q.beginPath(); q.moveTo(cx, cy + 8 * S); q.quadraticCurveTo(cx - 1 * S, cy - 4 * S, cx, cy - 12 * S); q.stroke();
+    const leaf = (sd, on) => {
+      glow(on); q.fillStyle = on ? M : DIM;
+      q.beginPath(); q.moveTo(cx, cy - 2 * S);
+      q.quadraticCurveTo(cx + sd * 8 * S, cy - 18 * S, cx + sd * 22 * S, cy - 12 * S);
+      q.quadraticCurveTo(cx + sd * 14 * S, cy + 2 * S, cx, cy - 2 * S); q.fill(); glow(false);
+      q.strokeStyle = on ? "rgba(17,27,36,0.45)" : "rgba(17,27,36,0.3)"; q.lineWidth = 1.2 * S;
+      q.beginPath(); q.moveTo(cx + sd * 2 * S, cy - 3 * S); q.quadraticCurveTo(cx + sd * 11 * S, cy - 10 * S, cx + sd * 19 * S, cy - 11 * S); q.stroke();
+    };
+    leaf(-1, extra === "both"); leaf(1, true);
+    // germoglio in cima
+    q.fillStyle = M; q.beginPath(); q.ellipse(cx, cy - 14 * S, 3 * S, 4 * S, 0, 0, 7); q.fill();
+  } else if (icon === "key") {
+    let x = 4 * S;
+    for (const t of caps) {
+      const w = capW(t), y = 6 * S, h = 36 * S;
+      // tasto: corpo con lo spessore sotto, faccia chiara, lettera scura
+      q.fillStyle = DIM; rr(x, y + 4 * S, w, h, 7 * S); q.fill();
+      glow(true); q.fillStyle = M; rr(x, y, w, h - 2 * S, 7 * S); q.fill(); glow(false);
+      q.fillStyle = NIGHT; q.font = `bold ${(t.length > 1 ? 11 : 17) * S}px Archivo, Arial, sans-serif`; q.textAlign = "center"; q.textBaseline = "middle";
+      q.fillText(t, x + w / 2, y + h / 2 - 1 * S);
+      x += w + 6 * S;
+    }
+  } else {
+    // comando del BIONOMAD: pulsante tondo o manopola con il simbolo dentro
+    const R = 19 * S;
+    q.fillStyle = "rgba(247,240,237,0.12)"; q.beginPath(); q.arc(cx, cy, R + 3 * S, 0, 7); q.fill();
+    glow(true); q.fillStyle = M; q.beginPath(); q.arc(cx, cy, R, 0, 7); q.fill(); glow(false);
+    if (icon === "knob") {
+      // tacche attorno e indice della manopola
+      q.strokeStyle = NIGHT; q.lineWidth = 1.6 * S;
+      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.75 + i * 0.25); q.beginPath(); q.moveTo(cx + Math.cos(a) * R * 0.78, cy + Math.sin(a) * R * 0.78); q.lineTo(cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92); q.stroke(); }
+      q.lineWidth = 2.4 * S; q.beginPath(); q.moveTo(cx, cy); q.lineTo(cx + R * 0.42, cy - R * 0.42); q.stroke();
+    }
+    q.fillStyle = NIGHT; q.strokeStyle = NIGHT; q.lineWidth = 2 * S;
+    const k = icon === "knob" ? 0.55 : 1;
+    q.save(); q.translate(cx, cy + (icon === "knob" ? 5 * S : 0)); q.scale(k, k);
+    if (extra === "drop") { q.beginPath(); q.moveTo(0, -11 * S); q.quadraticCurveTo(9 * S, 1 * S, 7 * S, 5 * S); q.arc(0, 4 * S, 7 * S, 0.1, Math.PI - 0.1); q.quadraticCurveTo(-9 * S, 1 * S, 0, -11 * S); q.fill(); }
+    else if (extra === "fan") { for (let i = 0; i < 3; i++) { q.save(); q.rotate(i * 2.094); q.beginPath(); q.moveTo(0, 0); q.quadraticCurveTo(10 * S, -3 * S, 9 * S, -10 * S); q.quadraticCurveTo(2 * S, -9 * S, 0, 0); q.fill(); q.restore(); } q.fillStyle = M; q.beginPath(); q.arc(0, 0, 2.2 * S, 0, 7); q.fill(); }
+    else if (extra === "sun") { q.beginPath(); q.arc(0, 0, 5 * S, 0, 7); q.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; q.beginPath(); q.moveTo(Math.cos(a) * 8 * S, Math.sin(a) * 8 * S); q.lineTo(Math.cos(a) * 11 * S, Math.sin(a) * 11 * S); q.stroke(); } }
+    else if (extra === "temp") { rr(-3 * S, -12 * S, 6 * S, 16 * S, 3 * S); q.stroke(); q.beginPath(); q.arc(0, 7 * S, 5 * S, 0, 7); q.fill(); q.fillRect(-1 * S, -4 * S, 2 * S, 10 * S); }
+    else { q.beginPath(); q.moveTo(-5 * S, -9 * S); q.lineTo(-5 * S, 9 * S); q.lineTo(9 * S, 0); q.closePath(); q.fill(); }
+    q.restore();
+  }
+  c._noFilm = true;
+  scene.textures.addCanvas(tag, c);
+  return tag;
 }

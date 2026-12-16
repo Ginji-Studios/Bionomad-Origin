@@ -1,0 +1,632 @@
+diff --git a/src/scenes/TutorialScene.js b/src/scenes/TutorialScene.js
+index d4893db..e809fd8 100644
+--- a/src/scenes/TutorialScene.js
++++ b/src/scenes/TutorialScene.js
+@@ -27,24 +27,24 @@ const STEPS = [
+     id: "walk",
+     title: "Cammina",
+     text: "Tocca la foglia destra della pianta per andare avanti, quella sinistra per tornare indietro.",
+-    real: ["PIANTA VERA", "Foglia destra · sinistra", "leaf"],
+-    keys: ["TASTIERA", "Frecce → e ←", "key"],
++    real: ["PIANTA VERA", "Foglia destra · sinistra", "leaf", "both"],
++    keys: ["TASTIERA", "Frecce → e ←", "key", ["←", "→"]],
+     screen: ["SCHERMO", "Tieni premuto ▶ o ◀", "pad"]
+   },
+   {
+     id: "circle",
+     title: "Sali sul cerchio",
+     text: "Il cerchio a terra indica dove andare. Quando ci sei sopra, l'azione parte da sola.",
+-    real: ["PIANTA VERA", "Foglia destra", "leaf"],
+-    keys: ["TASTIERA", "Freccia →", "key"],
++    real: ["PIANTA VERA", "Foglia destra", "leaf", "right"],
++    keys: ["TASTIERA", "Freccia →", "key", ["→"]],
+     screen: ["SCHERMO", "Tieni premuto ▶", "pad"]
+   },
+   {
+     id: "water",
+     title: "Annaffia la pianta",
+     text: "La terra è secca. Premi ACQUA una volta sola: con due la terra si allaga.",
+-    real: ["BIONOMAD", "Premi ACQUA 1 volta", "button"],
+-    keys: ["TASTIERA", "Premi R 1 volta", "key"],
++    real: ["BIONOMAD", "Premi ACQUA 1 volta", "button", "drop"],
++    keys: ["TASTIERA", "Premi R 1 volta", "key", ["R"]],
+     screen: ["SCHERMO", "Tocca 1 volta", "tap"],
+     lamp: "I"
+   },
+@@ -52,8 +52,8 @@ const STEPS = [
+     id: "air",
+     title: "Pulisci l'aria",
+     text: "L'aria nel vetro è viziata. Tieni premuto ARIA: la ventola gira finché non lo lasci.",
+-    real: ["BIONOMAD", "Tieni premuto ARIA", "button"],
+-    keys: ["TASTIERA", "Tieni premuto V", "key"],
++    real: ["BIONOMAD", "Tieni premuto ARIA", "button", "fan"],
++    keys: ["TASTIERA", "Tieni premuto V", "key", ["V"]],
+     screen: ["SCHERMO", "Tieni il dito qui", "tap"],
+     lamp: "A"
+   },
+@@ -61,24 +61,24 @@ const STEPS = [
+     id: "light",
+     title: "Regola la luce",
+     text: "Gira la manopola LUCE e porta l'indicatore nella fascia chiara della barra.",
+-    real: ["BIONOMAD", "Gira la manopola LUCE", "knob"],
+-    keys: ["TASTIERA", "L più luce · K meno", "key"],
++    real: ["BIONOMAD", "Gira la manopola LUCE", "knob", "sun"],
++    keys: ["TASTIERA", "L più luce · K meno", "key", ["K", "L"]],
+     screen: ["SCHERMO", "Tocca ◀ meno · più ▶", "turn"]
+   },
+   {
+     id: "temp",
+     title: "Scalda lo zaino",
+     text: "Fuori fa freddo. Gira la manopola TEMP finché il display segna tra 17 e 25 °C.",
+-    real: ["BIONOMAD", "Gira la manopola TEMP", "knob"],
+-    keys: ["TASTIERA", "W più caldo · S freddo", "key"],
++    real: ["BIONOMAD", "Gira la manopola TEMP", "knob", "temp"],
++    keys: ["TASTIERA", "W più caldo · S freddo", "key", ["S", "W"]],
+     screen: ["SCHERMO", "Tocca ◀ freddo · caldo ▶", "turn"]
+   },
+   {
+     id: "start",
+     title: "Pronto a partire",
+     text: "Premi START per scegliere la città. Durante la partita START mette in pausa.",
+-    real: ["BIONOMAD", "Premi START", "button"],
+-    keys: ["TASTIERA", "Premi INVIO", "key"],
++    real: ["BIONOMAD", "Premi START", "button", "play"],
++    keys: ["TASTIERA", "Premi INVIO", "key", ["INVIO"]],
+     screen: ["SCHERMO", "Tocca qui", "tap"],
+     lamp: "S"
+   }
+@@ -176,72 +176,26 @@ export class TutorialScene extends Phaser.Scene {
+     this.titleT = this.add.text(X + 28, Y + 62, s.title, { fontFamily: FONT, fontSize: "38px", fontStyle: "bold", color: HEX.lime, resolution: 2 }).setOrigin(0, 0.5);
+     this.ui.add(this.titleT);
+     this.ui.add(this.add.text(X + 28, Y + 96, s.text, { fontFamily: FONT, fontSize: "18px", color: "#F7F0ED", wordWrap: { width: W - 56 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0).setAlpha(0.8));
+-    // i tre modi di dare il comando, affiancati
+-    const cw = (W - 56 - 2 * 16) / 3;
+-    [s.real, s.keys, s.screen].forEach(([label, how, icon], k) => this.chip(X + 28 + k * (cw + 16), Y + 156, cw, 60, label, how, icon, k === 2));
++    // due modi di dare il comando, affiancati: la pianta (o il BIONOMAD) e la tastiera
++    const cw = (W - 56 - 16) / 2;
++    [s.real, s.keys].forEach(([label, how, icon, extra], k) => this.chip(X + 28 + k * (cw + 16), Y + 156, cw, 60, label, how, icon, extra));
+   }
+ 
+-  // un riquadro: etichetta, icona, gesto. Il riquadro SCHERMO è anche un tasto vero.
+-  chip(x, y, w, h, label, how, icon, touch) {
++  // un riquadro: icona disegnata, etichetta, gesto
++  chip(x, y, w, h, label, how, icon, extra) {
+     const g = this.add.graphics();
+     // riquadro morbido: vetro più scuro, filo chiaro appena visibile
+     g.fillStyle(C.night, 0.55);
+     g.fillRoundedRect(x, y, w, h, 12);
+     g.lineStyle(1, C.mineral, 0.15);
+     g.strokeRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 12);
+-    const ix = x + 32, iy = y + h / 2;
+-    g.fillStyle(C.lime, 1);
+-    g.lineStyle(2, C.lime, 1);
+-    if (icon === "leaf") {
+-      g.fillEllipse(ix, iy, 34, 16);
+-      g.lineStyle(2, C.night, 1);
+-      g.lineBetween(ix - 14, iy, ix + 14, iy);
+-    } else if (icon === "key") {
+-      g.fillRoundedRect(ix - 16, iy - 14, 32, 28, 5);
+-      g.fillStyle(C.night, 1);
+-      g.fillRoundedRect(ix - 12, iy - 11, 24, 18, 3);
+-    } else if (icon === "button") {
+-      g.fillStyle(C.mineral, 0.12);
+-      g.fillCircle(ix, iy, 20);
+-      g.fillStyle(C.mineral, 0.9);
+-      g.fillCircle(ix, iy, 11);
+-      g.lineStyle(1.5, C.mineral, 0.6);
+-      g.strokeCircle(ix, iy, 16);
+-    } else if (icon === "knob") {
+-      g.strokeCircle(ix, iy, 15);
+-      g.fillCircle(ix, iy, 9);
+-      g.lineStyle(3, C.night, 1);
+-      g.lineBetween(ix, iy, ix + 6, iy - 6);
+-    } else {
+-      g.strokeRoundedRect(ix - 18, iy - 14, 36, 28, 5);
+-      g.fillTriangle(ix - 5, iy - 7, ix - 5, iy + 7, ix + 7, iy);
+-    }
+     this.ui.add(g);
+-    this.ui.add(this.add.text(x + 62, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
+-    this.ui.add(this.add.text(x + 62, y + 40, how, { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: HEX.cream, resolution: 2 }).setOrigin(0, 0.5));
+-    if (!touch) return;
+-    const id = STEPS[this.i].id;
+-    const z = this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
+-    this.ui.add(z);
+-    // tocco sul riquadro = lo stesso comando del dispositivo
+-    const left = (p) => p.x < x + w / 2;
+-    z.on("pointerdown", (p) => {
+-      if (id === "water") this._simIrr = true;
+-      else if (id === "air") this._simAir = true;
+-      else if (id === "light") this.bio.lightDir = left(p) ? -1 : 1;
+-      else if (id === "temp") this.bio.knobDir = left(p) ? -1 : 1;
+-      else if (id === "start") this.onStart();
+-      else if (id === "walk" || id === "circle") this.pad.st.right = true;
+-    });
+-    const up = () => {
+-      this._simIrr = false;
+-      this._simAir = false;
+-      this.bio.lightDir = 0;
+-      this.bio.knobDir = 0;
+-      this.pad.st.right = false;
+-    };
+-    z.on("pointerup", up);
+-    z.on("pointerout", up);
++    const key = tutIcon(this, icon, extra);
++    const img = this.add.image(x + 12, y + h / 2, key).setOrigin(0, 0.5).setDisplaySize(this.textures.get(key).source[0].width / 2, 48);
++    this.ui.add(img);
++    const tx = x + 24 + img.displayWidth;
++    this.ui.add(this.add.text(tx, y + 18, label, { fontFamily: MONO, fontSize: "11px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0, 0.5).setAlpha(0.6));
++    this.ui.add(this.add.text(tx, y + 40, how, { fontFamily: FONT, fontSize: "15px", fontStyle: "bold", color: HEX.cream, resolution: 2 }).setOrigin(0, 0.5));
+   }
+ 
+   // passo superato: la scheda lo dice, bollicine di O₂ dallo zaino, poi il passo dopo
+@@ -250,6 +204,11 @@ export class TutorialScene extends Phaser.Scene {
+     this.done = true;
+     Sfx.confirm?.();
+     this.titleT.setText(`${STEPS[this.i].title}  ✓`);
++    // passo riuscito: il titolo respira, la teca si accende e le luci salgono dallo zaino
++    this.tweens.killTweensOf(this.titleT);
++    this.titleT.setScale(1);
++    this.tweens.add({ targets: this.titleT, scale: 1.08, duration: 260, yoyo: true, ease: "Sine.easeInOut" });
++    this.st.celebrate?.();
+     this.bubbles();
+     this.time.delayedCall(1100, () => {
+       if (this.i < STEPS.length - 1) this.show(this.i + 1);
+@@ -335,3 +294,72 @@ export class TutorialScene extends Phaser.Scene {
+     this.st.frame(dt, this.x, this.vel);
+   }
+ }
++
++// icone dei comandi, disegnate su canvas (curve morbide, bianco minerale, piccolo alone)
++// leaf: pianta in vaso con la foglia da toccare accesa; key: tasti veri con la lettera;
++// button/knob: il comando del BIONOMAD con il suo simbolo (goccia, ventola, sole, termometro, play)
++function tutIcon(scene, icon, extra) {
++  const tag = `tut_${icon}_${Array.isArray(extra) ? extra.join("") : extra ?? ""}`;
++  if (scene.textures.exists(tag)) return tag;
++  const S = 2, H = 48 * S;
++  const caps = icon === "key" ? (extra ?? ["?"]) : null;
++  const capW = (t) => (t.length > 1 ? 30 + t.length * 9 : 34) * S;
++  const W = caps ? caps.reduce((a, t) => a + capW(t), 0) + (caps.length - 1) * 6 * S + 8 * S : 52 * S;
++  const c = document.createElement("canvas"); c.width = W; c.height = H;
++  const q = c.getContext("2d");
++  const M = "#F7F0ED", DIM = "rgba(247,240,237,0.35)", NIGHT = "#111B24";
++  q.lineCap = "round"; q.lineJoin = "round";
++  const glow = (on) => { q.shadowColor = on ? "rgba(247,240,237,0.8)" : "transparent"; q.shadowBlur = on ? 10 * S : 0; };
++  const rr = (x, y, w, h, r) => { q.beginPath(); q.moveTo(x + r, y); q.arcTo(x + w, y, x + w, y + h, r); q.arcTo(x + w, y + h, x, y + h, r); q.arcTo(x, y + h, x, y, r); q.arcTo(x, y, x + w, y, r); q.closePath(); };
++  const cx = W / 2, cy = H / 2;
++  if (icon === "leaf") {
++    // vaso
++    q.fillStyle = DIM; q.beginPath(); q.moveTo(cx - 11 * S, cy + 8 * S); q.lineTo(cx + 11 * S, cy + 8 * S); q.lineTo(cx + 8 * S, cy + 21 * S); q.lineTo(cx - 8 * S, cy + 21 * S); q.closePath(); q.fill();
++    q.strokeStyle = M; q.lineWidth = 2 * S; q.beginPath(); q.moveTo(cx, cy + 8 * S); q.quadraticCurveTo(cx - 1 * S, cy - 4 * S, cx, cy - 12 * S); q.stroke();
++    const leaf = (sd, on) => {
++      glow(on); q.fillStyle = on ? M : DIM;
++      q.beginPath(); q.moveTo(cx, cy - 2 * S);
++      q.quadraticCurveTo(cx + sd * 8 * S, cy - 18 * S, cx + sd * 22 * S, cy - 12 * S);
++      q.quadraticCurveTo(cx + sd * 14 * S, cy + 2 * S, cx, cy - 2 * S); q.fill(); glow(false);
++      q.strokeStyle = on ? "rgba(17,27,36,0.45)" : "rgba(17,27,36,0.3)"; q.lineWidth = 1.2 * S;
++      q.beginPath(); q.moveTo(cx + sd * 2 * S, cy - 3 * S); q.quadraticCurveTo(cx + sd * 11 * S, cy - 10 * S, cx + sd * 19 * S, cy - 11 * S); q.stroke();
++    };
++    leaf(-1, extra === "both"); leaf(1, true);
++    // germoglio in cima
++    q.fillStyle = M; q.beginPath(); q.ellipse(cx, cy - 14 * S, 3 * S, 4 * S, 0, 0, 7); q.fill();
++  } else if (icon === "key") {
++    let x = 4 * S;
++    for (const t of caps) {
++      const w = capW(t), y = 6 * S, h = 36 * S;
++      // tasto: corpo con lo spessore sotto, faccia chiara, lettera scura
++      q.fillStyle = DIM; rr(x, y + 4 * S, w, h, 7 * S); q.fill();
++      glow(true); q.fillStyle = M; rr(x, y, w, h - 2 * S, 7 * S); q.fill(); glow(false);
++      q.fillStyle = NIGHT; q.font = `bold ${(t.length > 1 ? 11 : 17) * S}px Archivo, Arial, sans-serif`; q.textAlign = "center"; q.textBaseline = "middle";
++      q.fillText(t, x + w / 2, y + h / 2 - 1 * S);
++      x += w + 6 * S;
++    }
++  } else {
++    // comando del BIONOMAD: pulsante tondo o manopola con il simbolo dentro
++    const R = 19 * S;
++    q.fillStyle = "rgba(247,240,237,0.12)"; q.beginPath(); q.arc(cx, cy, R + 3 * S, 0, 7); q.fill();
++    glow(true); q.fillStyle = M; q.beginPath(); q.arc(cx, cy, R, 0, 7); q.fill(); glow(false);
++    if (icon === "knob") {
++      // tacche attorno e indice della manopola
++      q.strokeStyle = NIGHT; q.lineWidth = 1.6 * S;
++      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.75 + i * 0.25); q.beginPath(); q.moveTo(cx + Math.cos(a) * R * 0.78, cy + Math.sin(a) * R * 0.78); q.lineTo(cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92); q.stroke(); }
++      q.lineWidth = 2.4 * S; q.beginPath(); q.moveTo(cx, cy); q.lineTo(cx + R * 0.42, cy - R * 0.42); q.stroke();
++    }
++    q.fillStyle = NIGHT; q.strokeStyle = NIGHT; q.lineWidth = 2 * S;
++    const k = icon === "knob" ? 0.55 : 1;
++    q.save(); q.translate(cx, cy + (icon === "knob" ? 5 * S : 0)); q.scale(k, k);
++    if (extra === "drop") { q.beginPath(); q.moveTo(0, -11 * S); q.quadraticCurveTo(9 * S, 1 * S, 7 * S, 5 * S); q.arc(0, 4 * S, 7 * S, 0.1, Math.PI - 0.1); q.quadraticCurveTo(-9 * S, 1 * S, 0, -11 * S); q.fill(); }
++    else if (extra === "fan") { for (let i = 0; i < 3; i++) { q.save(); q.rotate(i * 2.094); q.beginPath(); q.moveTo(0, 0); q.quadraticCurveTo(10 * S, -3 * S, 9 * S, -10 * S); q.quadraticCurveTo(2 * S, -9 * S, 0, 0); q.fill(); q.restore(); } q.fillStyle = M; q.beginPath(); q.arc(0, 0, 2.2 * S, 0, 7); q.fill(); }
++    else if (extra === "sun") { q.beginPath(); q.arc(0, 0, 5 * S, 0, 7); q.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; q.beginPath(); q.moveTo(Math.cos(a) * 8 * S, Math.sin(a) * 8 * S); q.lineTo(Math.cos(a) * 11 * S, Math.sin(a) * 11 * S); q.stroke(); } }
++    else if (extra === "temp") { rr(-3 * S, -12 * S, 6 * S, 16 * S, 3 * S); q.stroke(); q.beginPath(); q.arc(0, 7 * S, 5 * S, 0, 7); q.fill(); q.fillRect(-1 * S, -4 * S, 2 * S, 10 * S); }
++    else { q.beginPath(); q.moveTo(-5 * S, -9 * S); q.lineTo(-5 * S, 9 * S); q.lineTo(9 * S, 0); q.closePath(); q.fill(); }
++    q.restore();
++  }
++  c._noFilm = true;
++  scene.textures.addCanvas(tag, c);
++  return tag;
++}
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index c1d4dcb..a11e5cd 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -14,6 +14,7 @@ let RENDERER = null, INST = null, INST_CITY = null;
+ function getRenderer() {
+   if (!RENDERER) {
+     RENDERER = new THREE.WebGLRenderer({ antialias: true });
++    RENDERER.localClippingEnabled = true;   // le piante 3D restano dentro il vetro della teca
+     // sul tablet: al massimo 1.5 pixel per pixel CSS (la skill threejs-scene-setup consiglia 1.25–1.5)
+     RENDERER.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+   }
+@@ -675,7 +676,12 @@ function islandHouse(cx, zc, w, h, d) {
+   const base = pick([STYLE.cobaltLight, STYLE.cream, STYLE.cobalt, STYLE.yellow]);
+   const tin = (g, W, H) => {
+     D.fill(g, base, 0, 0, W, H);
+-    for (let x = 0.08; x < W; x += 0.16) D.line(g, x, 0, x, H, LW * 0.3, STYLE.cobaltMid);
++    // lamiera ondulata: costole continue (le linee a tratti lasciavano puntini chiari sulla facciata)
++    for (let x = 0.08; x < W; x += 0.16) D.fill(g, STYLE.cobaltMid, x - 0.015, 0, 0.03, H);
++    // sporco che scende dal tetto e zoccolo più scuro: la facciata ha un po' di vita senza rumore
++    const IR = (a, b) => a + inkRand() * (b - a);   // casualità separata: non sposta la disposizione della città
++    for (let x = IR(0.3, 1.2); x < W; x += IR(1.4, 2.6)) D.fill(g, STYLE.cobaltDark, x, 0, IR(0.25, 0.5), IR(0.8, 2.2));
++    D.fill(g, STYLE.cobaltDark, 0, H - 0.6, W, 0.6);
+     const cols = Math.max(1, Math.floor(W / 1.6)), cw = W / cols;
+     for (let y = H - 1.0; y - 1.2 > 0.4; y -= 2.4) for (let c = 0; c < cols; c++) { const x = c * cw + cw / 2 - 0.4; D.rect(g, x - 0.08, y - 1.28, 0.96, 1.36, STYLE.cream, LW * 0.7); D.win(g, x, y - 1.2, 0.8, 1.2, rand() < 0.3, { cross: true, sill: false }); }
+     D.rect(g, W / 2 - 0.5, H - 2.1, 1.0, 2.1, STYLE.cobaltDark, LW); D.rect(g, W / 2 - 0.7, H - 0.18, 1.4, 0.18, INK, 0);
+@@ -1518,6 +1524,9 @@ function rrect(g, x, y, w, h, r, c, lw = HLW) {
+ // di profilo, rivolto a destra; ph = fase della camminata
+ // amp: ampiezza del passo (1 = camminata piena, 0 = fermo), per partire e fermarsi senza scatti
+ let NOPACK = false, FEMALE = false; // FEMALE: la protagonista (capelli lunghi raccolti)
++// CROWD: passante di sfondo (0..3): niente zaino, niente maschera chiara, un copricapo suo.
++// Così nessuno si confonde col protagonista, l'unico con la teca accesa e il respiratore chiaro.
++let CROWD = -1;
+ let NOPACK_ = 0; // senza zaino: posato sull'hub o persone di sfondo
+ // zaino BIONOMAD come teca trasparente: guscio di vetro acceso dalla luce interna, dentro un piccolo
+ // ecosistema (terra, muschio, felci e foglie) in controluce. È l'unica cosa luminosa della sagoma.
+@@ -1527,8 +1536,10 @@ function terrarium(g, x, y, w, h, o = {}) {
+   const r = Math.min(w * 0.5, h * 0.4);
+   const shell = () => { g.moveTo(x, y + h); g.lineTo(x, y + r); g.arc(x + w / 2, y + r, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.closePath(); };
+   // vetro: acceso o spento; con poca luce la parte bassa resta in penombra
+-  D.shape(g, on ? B : M, 0, shell);
++  // con le piante 3D il vetro spento resta in penombra leggibile: l'interno si vede sempre
++  D.shape(g, on ? B : o.plants3d ? GLOW_HALF : M, 0, shell);
+   g.save(); g.beginPath(); shell(); g.clip();
++  if (!on && o.plants3d) D.fill(g, GLOW_DIM, x, y, w, h * 0.45);
+   if (on && lit < 0.98) D.fill(g, GLOW_DIM, x, y + h * (0.15 + 0.8 * lit), w, h);
+   const sw = 0.03 * Math.sin(o.ph ?? 0) * (o.amp ?? 1), lean = o.lean ?? 0;
+   const soil = y + h * 0.8;
+@@ -1657,6 +1668,16 @@ function drawSide(g, ph, walking, amp = 1) {
+     const sw = 0.03 * Math.sin(ph) * amp;
+     D.shape(g, INK, 0, () => { g.moveTo(hdx - 0.02, hdy - 0.26); g.quadraticCurveTo(hdx - 0.3, hdy - 0.2, hdx - 0.27, hdy + 0.1); g.quadraticCurveTo(hdx - 0.25 + sw, sy + 0.08, hdx - 0.27 + sw, sy + 0.2); g.quadraticCurveTo(hdx - 0.16 + sw, sy + 0.17, hdx - 0.12, sy + 0.02); g.lineTo(hdx - 0.08, hdy + 0.06); g.closePath(); });
+   }
++  if (CROWD >= 0) {
++    // copricapo del passante: cappello a tesa, cappuccio, berretto con visiera, nessuno (coda)
++    const C = P.hoodie, v = CROWD % 4;
++    if (v === 0) { D.shape(g, C, 0, () => { g.ellipse(hdx, hdy - 0.17, 0.17, 0.12, 0, Math.PI, 0); g.closePath(); }); D.shape(g, C, 0, () => g.ellipse(hdx + 0.01, hdy - 0.17, 0.3, 0.035, 0, 0, Math.PI * 2)); }
++    else if (v === 1) D.shape(g, C, 0, () => { g.moveTo(hdx + 0.17, hdy + 0.12); g.quadraticCurveTo(hdx + 0.24, hdy - 0.3, hdx - 0.06, hdy - 0.31); g.quadraticCurveTo(hdx - 0.3, hdy - 0.28, hdx - 0.27, hdy + 0.05); g.quadraticCurveTo(hdx - 0.24, sy + 0.05, hdx - 0.1, sy + 0.08); g.lineTo(hdx - 0.04, hdy + 0.12); g.quadraticCurveTo(hdx - 0.08, hdy - 0.16, hdx + 0.12, hdy - 0.12); g.closePath(); });
++    else if (v === 2) { D.shape(g, C, 0, () => { g.ellipse(hdx - 0.01, hdy - 0.12, 0.2, 0.15, 0, Math.PI, 0); g.closePath(); }); D.shape(g, C, 0, () => { g.moveTo(hdx + 0.12, hdy - 0.14); g.quadraticCurveTo(hdx + 0.3, hdy - 0.13, hdx + 0.33, hdy - 0.09); g.lineTo(hdx + 0.12, hdy - 0.1); g.closePath(); }); }
++    else D.shape(g, INK, 0, () => { g.ellipse(hdx - 0.22, hdy - 0.06, 0.07, 0.06, 0, 0, Math.PI * 2); });
++    // mascherina di stoffa scura, piatta sul viso: niente respiratore chiaro
++    D.shape(g, P.pocket, 0, () => { g.moveTo(hdx + 0.06, hdy + 0.02); g.quadraticCurveTo(hdx + 0.21, hdy + 0.02, hdx + 0.22, hdy + 0.12); g.quadraticCurveTo(hdx + 0.2, hdy + 0.21, hdx + 0.07, hdy + 0.2); g.closePath(); });
++  } else {
+   // maschera del BIONOMAD su naso e bocca, elastico dietro la testa, tubo che scende allo zaino
+   D.line(g, hdx + 0.09, hdy + 0.05, hdx - 0.16, hdy - 0.02, 0.022);
+   // tubo della maschera: un solo tratto scuro che scende dietro la spalla ed entra nella base dello zaino
+@@ -1672,6 +1693,7 @@ function drawSide(g, ph, walking, amp = 1) {
+   D.line(g, hdx + 0.05, hdy + 0.02, hdx - 0.14, hdy - 0.05, 0.03, GLOW_HALF);
+   D.line(g, hdx + 0.05, hdy + 0.16, hdx - 0.12, hdy + 0.12, 0.026, GLOW_HALF);
+   // niente pallino del filtro (richiesta di Sere): la maschera è solo una sagoma scura
++  }
+   // cinghia sopra la spalla, poi il braccio vicino
+   if (!NOPACK) { g.strokeStyle = INK; g.lineWidth = 0.05; g.beginPath(); g.moveTo(sx - 0.17, sy + 0.03); g.quadraticCurveTo(sx - 0.02, sy - 0.08, sx + 0.07, sy + 0.08); g.lineTo(sx + 0.03, sy + 0.46); g.stroke(); }
+   arm(ph + Math.PI, P.jacket, P.hoodie, P.skin);
+@@ -1825,7 +1847,8 @@ function makeHero() {
+   const back = [frame(g => drawBack(g))];
+   Object.assign(L, keep);
+   // fog: false — il personaggio è il punto focale: sagoma netta e teca accesa anche nello smog fitto
+-  const mat = new THREE.MeshBasicMaterial({ map: idle[0], alphaTest: 0.5, side: THREE.DoubleSide, fog: false });
++  // bordi morbidi: il contorno usa l'alpha sfumata del disegno (con alphaTest alto veniva seghettato da vicino)
++  const mat = new THREE.MeshBasicMaterial({ map: idle[0], transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, fog: false });
+   const root = new THREE.Group(), flip = new THREE.Group(); root.add(flip);
+   const sprite = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), mat); sprite.position.y = HERO_H / 2 - 0.05; flip.add(sprite);
+   const pack = new THREE.Object3D(); pack.position.set(0, 1.37, 0.02); root.add(pack);
+@@ -1863,7 +1886,7 @@ const hero = withLines(() => withBlue(makeHero)); hero.root.scale.setScalar(1.12
+    foglie piegate lungo la nervatura, felci con foglioline orientate nello spazio, muschio a cuscinetti.
+    Ondeggiano e il ciuffo ruota appena: si vede il volume (effetto 2.5D/3D, non un disegno piatto). */
+ const hubPlants = [];
+-const PLANT_COL = { base: new THREE.Color('#0f1a22'), mid: new THREE.Color('#355a74'), tip: new THREE.Color('#8fa9bb'), moss: new THREE.Color('#1c2b39'), soil: new THREE.Color('#0b1218') };
++const PLANT_COL = { base: new THREE.Color('#0f1a22'), mid: new THREE.Color('#284860'), tip: new THREE.Color('#4d6e86'), moss: new THREE.Color('#1c2b39'), soil: new THREE.Color('#0b1218') };
+ function leafGeo(len, wid, fold = 0.35, bend = 0.25, nV = 9, nU = 4) {
+   const pos = [], col = [], idx = [], c = new THREE.Color();
+   for (let j = 0; j <= nV; j++) {
+@@ -1886,6 +1909,9 @@ const plantMat = () => new THREE.MeshLambertMaterial({ vertexColors: true, side:
+ function plants3D(k = 1) {
+   const root = new THREE.Group(), sway = [], mat = plantMat();
+   const stemMat = new THREE.MeshLambertMaterial({ color: PLANT_COL.base, fog: false });
++  // piani di taglio (lati, terra, cima del vetro): niente foglie fuori dalla teca
++  const clip = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
++  mat.clippingPlanes = clip; stemMat.clippingPlanes = clip;
+   // ogni pianta è un perno alla base: ruotandolo ondeggia tutta
+   const pivot = (x, z, yaw, ph) => { const p = new THREE.Group(); p.position.set(x * k, 0, z * k); p.rotation.y = yaw; root.add(p); sway.push({ p, ph, rz: 0, rx: 0 }); return p; };
+   const leaf = (p, len, wid, tilt, roll = 0, fold, bend) => { const m = new THREE.Mesh(leafGeo(len * k, wid * k, fold, bend), mat); m.rotation.set(-tilt, roll, 0, 'YXZ'); p.add(m); return m; };
+@@ -1914,24 +1940,78 @@ function plants3D(k = 1) {
+   { const p = pivot(-0.02, 0.07, 0, 4); p.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004 * k, 0.006 * k, 0.09 * k, 5).translate(0, 0.045 * k, 0), stemMat));
+     for (const sd of [-1, 1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.022 * k, 10, 6), mat); m.scale.set(1.4, 0.35, 0.9); m.position.set(sd * 0.022 * k, 0.09 * k, 0); m.rotation.z = sd * -0.5; p.add(m); } }
+   // muschio: cuscinetti morbidi sulla terra
+-  const mossMat = new THREE.MeshLambertMaterial({ color: PLANT_COL.moss, fog: false });
++  const mossMat = new THREE.MeshLambertMaterial({ color: PLANT_COL.moss, fog: false, clippingPlanes: clip });
+   for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.045 * k, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mossMat); m.scale.set(1 + (i % 3) * 0.35, 0.55, 0.8); m.position.set((-0.2 + i * 0.066) * k, -0.004 * k, ((i % 2) * 0.04 - 0.01) * k); root.add(m); }
+   // luce della teca: dall'alto, calda come la lampada; una seconda da davanti per staccare le foglie
+   const top = new THREE.PointLight('#f7f0ed', 2.2, 0, 0); top.position.set(0, 0.42 * k, 0.12 * k); root.add(top);
+   const amb = new THREE.HemisphereLight('#a5b5c2', '#111b24', 0.6); root.add(amb);
+-  root.userData = { sway, top, amb, t: Math.random() * 10 };
++  root.userData = { sway, top, amb, t: Math.random() * 10, clip, hw: 0.24 * k, hh: 0.4 * k };
+   return root;
+ }
+ // anima le piante: amp = quanto ondeggiano (la ventola le muove di più), lit = luce della lampada
++const _cn = new THREE.Vector3();
+ function swayPlants(pl, dt, amp = 0.5, lit = 1, lean = 0) {
+   const u = pl.userData; u.t += dt;
+   for (const s of u.sway) { s.p.rotation.z = (Math.sin(u.t * (1.3 + amp) + s.ph) * 0.05 + lean * 0.5) * (0.5 + amp); s.p.rotation.x = Math.sin(u.t * 0.9 + s.ph * 1.7) * 0.03 * (0.5 + amp); }
+   pl.rotation.y = Math.sin(u.t * 0.35) * 0.35;      // il ciuffo gira piano: si vede la profondità
+-  u.top.intensity = 0.5 + 2.6 * lit;
++  // mai al buio, mai bruciate: le foglie restano scure e leggibili sul vetro chiaro anche a lampada piena
++  u.top.intensity = 0.9 + 1.0 * lit;
++  // vetro nello spazio del genitore (fermo): x in [-hw, hw], y tra la terra e la cima
++  const P = pl.parent; if (!P) return;
++  const y0 = pl.position.y - 0.004, M = P.matrixWorld;
++  u.clip[0].set(_cn.set(1, 0, 0), u.hw).applyMatrix4(M); u.clip[1].set(_cn.set(-1, 0, 0), u.hw).applyMatrix4(M);
++  u.clip[2].set(_cn.set(0, 1, 0), -y0).applyMatrix4(M); u.clip[3].set(_cn.set(0, -1, 0), y0 + u.hh).applyMatrix4(M);
+ }
+ // piante 3D dello zaino indossato (vista di spalle e cura)
+ const packPlants = plants3D(1); packPlants.visible = false; hero.flip.add(packPlants);
+ 
++/* ===== festa di fine task / passo del tutorial: la teca si accende, un'onda di luce si allarga
++   e piccole luci (ossigeno) salgono morbide dallo zaino. Tutto additivo, senza scatti. ===== */
++const celFx = (() => {
++  const c = document.createElement('canvas'); c.width = c.height = 128;
++  const q = c.getContext('2d');
++  const dot = q.createRadialGradient(64, 64, 0, 64, 64, 64); dot.addColorStop(0, 'rgba(247,240,237,1)'); dot.addColorStop(0.35, 'rgba(247,240,237,0.5)'); dot.addColorStop(1, 'rgba(247,240,237,0)');
++  q.fillStyle = dot; q.fillRect(0, 0, 128, 128);
++  const r = document.createElement('canvas'); r.width = r.height = 256;
++  const rq = r.getContext('2d'), rg = rq.createRadialGradient(128, 128, 80, 128, 128, 128);
++  rg.addColorStop(0, 'rgba(247,240,237,0)'); rg.addColorStop(0.72, 'rgba(247,240,237,0.85)'); rg.addColorStop(1, 'rgba(247,240,237,0)');
++  rq.fillStyle = rg; rq.fillRect(0, 0, 256, 256);
++  const add = (tex) => new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(tex), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
++  const g = new THREE.Group(); g.visible = false; g.renderOrder = 5; hero.root.add(g);
++  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), add(r)); ring.renderOrder = 5; g.add(ring);
++  const bloom = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), add(c)); bloom.renderOrder = 5; g.add(bloom);
++  const motes = [...Array(16)].map((_, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), add(c)); m.renderOrder = 5; g.add(m); m.userData = { a: (i / 16) * Math.PI * 2 + Math.random() * 0.4, sp: 0.6 + Math.random() * 0.7, d: Math.random() * 0.35, s: 0.06 + Math.random() * 0.07 }; return m; });
++  return { g, ring, bloom, motes, t: -1, at: new THREE.Vector3() };
++})();
++const easeOut = (u) => 1 - (1 - u) ** 3;
++function celebrate() { celFx.t = 0; celFx.g.visible = true; }
++function updateCelebrate(dt) {
++  if (celFx.t < 0) return;
++  celFx.t += dt;
++  const t = celFx.t, T = 2.2;
++  if (t > T) { celFx.t = -1; celFx.g.visible = false; return; }
++  // centro: la teca (di spalle è al centro della schiena, di lato dietro le spalle)
++  const back = hero.mat.map === careTex || hero.mat.map === hero.back[0];
++  celFx.g.position.set(back ? 0 : -0.32 * hero.flip.scale.x, back ? (hero.mat.map === careTex ? 1.62 : 1.55) : 1.62, 0.12);
++  // onda di luce che si allarga e svanisce
++  const u = Math.min(1, t / 1.1);
++  celFx.ring.scale.setScalar(0.3 + 1.4 * easeOut(u)); celFx.ring.material.opacity = 0.3 * (1 - u) ** 1.5;
++  // la teca si illumina e poi torna normale
++  const b = t < 0.25 ? t / 0.25 : Math.max(0, 1 - (t - 0.25) / 1.2);
++  celFx.bloom.material.opacity = 0.16 * b; celFx.bloom.scale.setScalar(0.9 + 0.3 * b);
++  // luci che salgono ondeggiando
++  for (const m of celFx.motes) {
++    const k = m.userData, v = Math.max(0, t - k.d) / (T - k.d);
++    const r = 0.12 + 0.35 * easeOut(Math.min(1, v * 1.6));
++    m.position.set(Math.cos(k.a) * r + Math.sin(t * 3 + k.a) * 0.04, v * 1.3 * k.sp, Math.sin(k.a) * 0.05);
++    m.scale.setScalar(k.s * (1 - v * 0.5));
++    m.material.opacity = v <= 0 ? 0 : Math.min(1, v * 6) * (1 - v) ** 1.2;
++  }
++  // le piante 3D fanno un piccolo "respiro" e prendono più luce
++  if (packPlants.visible) { const s = 1 + 0.12 * Math.sin(Math.min(1, t / 0.9) * Math.PI); packPlants.scale.setScalar(s); packPlants.userData.top.intensity += 0.6 * b; }
++  else packPlants.scale.setScalar(1);
++}
++
+ 
+ 
+ /* ===== vetrina (home, tutorial, crediti): inquadratura libera e illustrazioni della presentazione ===== */
+@@ -2052,56 +2132,82 @@ const roomPoolTex = (() => {
+   x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+   return new THREE.CanvasTexture(c);
+ })();
+-// veduta fotografica per l'ufficio: card_<città>.jpg in toni minerali, con nebbia che sale dal basso
++// veduta dalle finestre di ufficio e mensa: UN solo panorama continuo dietro tutte le finestre (ogni vetro
++// ne mostra un pezzo diverso, niente ripetizioni). Edifici e monumenti veri della città disegnati come
++// sagome nello smog (stile Limbo): tre piani, quelli lontani velati di nebbia, nitidi a qualunque zoom
++const PANO_MONUMENTS = {
++  // [nome, disegno(q, x, base, s)] — s = scala in px per metro di disegno
++  milano: [
++    ['Torre Velasca', (q, x, b, s) => { q.fillRect(x - 5 * s, b - 70 * s, 10 * s, 70 * s); q.beginPath(); q.moveTo(x - 5 * s, b - 70 * s); q.lineTo(x - 8 * s, b - 76 * s); q.lineTo(x - 8 * s, b - 100 * s); q.lineTo(x + 8 * s, b - 100 * s); q.lineTo(x + 8 * s, b - 76 * s); q.lineTo(x + 5 * s, b - 70 * s); q.fill(); q.fillRect(x - 6 * s, b - 104 * s, 12 * s, 4 * s); }],
++    ['Duomo', (q, x, b, s) => { q.fillRect(x - 30 * s, b - 38 * s, 60 * s, 38 * s); q.beginPath(); q.moveTo(x - 30 * s, b - 38 * s); q.lineTo(x, b - 52 * s); q.lineTo(x + 30 * s, b - 38 * s); q.fill(); for (let i = -14; i <= 14; i++) { const px = x + i * 2.1 * s, ph = (i % 2 ? 46 : 52) - Math.abs(i) * 0.6; q.fillRect(px - 0.5 * s, b - ph * s, 1 * s, ph * s); q.beginPath(); q.moveTo(px - 0.8 * s, b - ph * s); q.lineTo(px, b - (ph + 6) * s); q.lineTo(px + 0.8 * s, b - ph * s); q.fill(); } q.fillRect(x - 3 * s, b - 82 * s, 6 * s, 30 * s); q.beginPath(); q.moveTo(x - 3 * s, b - 82 * s); q.lineTo(x, b - 98 * s); q.lineTo(x + 3 * s, b - 82 * s); q.fill(); }],
++    ['Pirellone', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 9 * s, b); q.lineTo(x - 7 * s, b - 112 * s); q.lineTo(x + 7 * s, b - 112 * s); q.lineTo(x + 9 * s, b); q.fill(); q.fillRect(x - 5 * s, b - 116 * s, 10 * s, 4 * s); }],
++    ['Bosco Verticale', (q, x, b, s) => { for (const [dx, hh] of [[-8, 100], [9, 80]]) { q.fillRect(x + (dx - 5) * s, b - hh * s, 10 * s, hh * s); for (let y = 6; y < hh; y += 7) for (const sd of [-1, 1]) { q.beginPath(); q.arc(x + (dx + sd * 5.5) * s, b - y * s, 2.4 * s, 0, Math.PI * 2); q.fill(); } } }],
++    ['Torre UniCredit', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 10 * s, b); q.quadraticCurveTo(x - 9 * s, b - 90 * s, x, b - 150 * s); q.quadraticCurveTo(x + 4 * s, b - 90 * s, x + 6 * s, b); q.fill(); q.fillRect(x - 0.4 * s, b - 230 * s, 0.8 * s, 80 * s); }],
++  ],
++  reykjavik: [
++    ['Hallgrímskirkja', (q, x, b, s) => { const st = [[16, 34], [13, 46], [10, 58], [7, 70]]; for (const [hw, hh] of st) q.fillRect(x - hw * s, b - hh * s, 2 * hw * s, hh * s); q.fillRect(x - 3 * s, b - 80 * s, 6 * s, 12 * s); q.beginPath(); q.moveTo(x - 3 * s, b - 80 * s); q.lineTo(x, b - 92 * s); q.lineTo(x + 3 * s, b - 80 * s); q.fill(); q.fillRect(x - 0.4 * s, b - 96 * s, 0.8 * s, 5 * s); q.fillRect(x - 26 * s, b - 18 * s, 52 * s, 18 * s); }],
++    ['Harpa', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 34 * s, b); q.lineTo(x - 34 * s, b - 22 * s); q.lineTo(x - 6 * s, b - 34 * s); q.lineTo(x + 30 * s, b - 28 * s); q.lineTo(x + 34 * s, b); q.fill(); }],
++    ['Perlan', (q, x, b, s) => { for (let i = -3; i <= 3; i += 2) q.fillRect(x + i * 6 * s - 4 * s, b - 22 * s, 8 * s, 22 * s); q.beginPath(); q.ellipse(x, b - 22 * s, 22 * s, 14 * s, 0, Math.PI, 0); q.fill(); }],
++    ['case di Reykjavík', (q, x, b, s) => { for (let i = -2; i <= 2; i++) { const cx = x + i * 13 * s, hh = 12 + (i & 1) * 4; q.fillRect(cx - 5.5 * s, b - hh * s, 11 * s, hh * s); q.beginPath(); q.moveTo(cx - 6.5 * s, b - hh * s); q.lineTo(cx, b - (hh + 7) * s); q.lineTo(cx + 6.5 * s, b - hh * s); q.fill(); q.fillRect(cx + 2 * s, b - (hh + 7) * s, 1.6 * s, 4 * s); } }],
++    ['Höfði e Esja', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 60 * s, b); q.quadraticCurveTo(x - 30 * s, b - 30 * s, x, b - 34 * s); q.quadraticCurveTo(x + 30 * s, b - 36 * s, x + 60 * s, b - 8 * s); q.lineTo(x + 60 * s, b); q.fill(); }],
++  ],
++  delhi: [
++    ['India Gate', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 14 * s, b); q.lineTo(x - 14 * s, b - 42 * s); q.lineTo(x + 14 * s, b - 42 * s); q.lineTo(x + 14 * s, b); q.lineTo(x + 6 * s, b); q.lineTo(x + 6 * s, b - 24 * s); q.arc(x, b - 24 * s, 6 * s, 0, Math.PI, true); q.lineTo(x - 6 * s, b); q.closePath(); q.fill(); q.fillRect(x - 9 * s, b - 48 * s, 18 * s, 6 * s); q.beginPath(); q.ellipse(x, b - 48 * s, 5 * s, 3 * s, 0, Math.PI, 0); q.fill(); }],
++    ['Qutub Minar', (q, x, b, s) => { q.beginPath(); q.moveTo(x - 7 * s, b); q.lineTo(x - 3 * s, b - 72 * s); q.lineTo(x + 3 * s, b - 72 * s); q.lineTo(x + 7 * s, b); q.fill(); for (const y of [18, 34, 50, 64]) q.fillRect(x - (7.5 - y * 0.06) * s, b - y * s, (15 - y * 0.12) * s, 2 * s); q.fillRect(x - 1.5 * s, b - 78 * s, 3 * s, 6 * s); }],
++    ['Lotus Temple', (q, x, b, s) => { for (const [dx, hh, w] of [[-14, 18, 10], [14, 18, 10], [-7, 26, 10], [7, 26, 10], [0, 32, 11]]) { q.beginPath(); q.moveTo(x + (dx - w) * s, b); q.quadraticCurveTo(x + (dx - w * 0.6) * s, b - hh * 0.8 * s, x + dx * s, b - hh * s); q.quadraticCurveTo(x + (dx + w * 0.6) * s, b - hh * 0.8 * s, x + (dx + w) * s, b); q.fill(); } }],
++    ['Jama Masjid', (q, x, b, s) => { q.fillRect(x - 26 * s, b - 16 * s, 52 * s, 16 * s); for (const [dx, r] of [[-14, 7], [0, 10], [14, 7]]) { q.beginPath(); q.ellipse(x + dx * s, b - 16 * s, r * s, r * 1.2 * s, 0, Math.PI, 0); q.fill(); q.fillRect(x + dx * s - 0.4 * s, b - (16 + r * 1.2 + 4) * s, 0.8 * s, 4 * s); } for (const dx of [-30, 30]) { q.fillRect(x + dx * s - 1.6 * s, b - 44 * s, 3.2 * s, 44 * s); q.beginPath(); q.ellipse(x + dx * s, b - 44 * s, 2.4 * s, 3 * s, 0, Math.PI, 0); q.fill(); } }],
++    ['Rashtrapati Bhavan', (q, x, b, s) => { q.fillRect(x - 40 * s, b - 14 * s, 80 * s, 14 * s); q.fillRect(x - 12 * s, b - 22 * s, 24 * s, 8 * s); q.beginPath(); q.ellipse(x, b - 22 * s, 10 * s, 9 * s, 0, Math.PI, 0); q.fill(); }],
++  ],
++};
+ function officePhotoView(g, wins, z) {
+   const minX = Math.min(...wins.map((w) => w[0])), maxX = Math.max(...wins.map((w) => w[0] + w[2]));
+-  const span = maxX - minX, top = Math.max(...wins.map((w) => w[1] + w[3])), bot = Math.min(...wins.map((w) => w[1]));
+-  const img = new Image();
+-  img.onload = () => {
+-    // la foto filtrata una volta sola; poi ogni vetro ne inquadra un pezzo diverso (stessa città,
+-    // edifici diversi: a sinistra i palazzi, al centro il monumento, a destra la via)
+-    const W = img.width * 3, H = img.height * 3;
+-    const c = document.createElement('canvas'); c.width = W; c.height = H;
+-    const q = c.getContext('2d', { willReadFrequently: true });
+-    q.drawImage(img, 0, 0, W, H);
+-    const im = q.getImageData(0, 0, W, H), d = im.data;
+-    const INKc = hexRGB('#111b24'), MIDc = hexRGB('#2b3b4a'), FOGc = hexRGB('#c9d0d6'), MINc = hexRGB('#f7f0ed');
+-    for (let y = 0; y < H; y++) {
+-      const fy = y / H, fog = Math.max(0, (fy - 0.5) / 0.5) * 0.25;
+-      for (let x = 0; x < W; x++) {
+-        const i = (y * W + x) * 4;
+-        const L = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+-        const t0 = Math.max(0, Math.min(1, (L - 0.18) / 0.55)), t = t0 * t0 * (3 - 2 * t0);
+-        for (let j = 0; j < 3; j++) {
+-          // ombre → inchiostro, mezzitoni → blu, luci → nebbia/minerale: foto vera, palette del gioco
+-          let v = t < 0.5 ? INKc[j] + (MIDc[j] - INKc[j]) * (t / 0.5) : MIDc[j] + (FOGc[j] - MIDc[j]) * ((t - 0.5) / 0.5);
+-          if (t > 0.85) v += (MINc[j] - v) * ((t - 0.85) / 0.15);
+-          d[i + j] = v + (FOGc[j] - v) * fog;
+-        }
+-      }
+-    }
+-    q.putImageData(im, 0, 0);
+-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
+-    const n = wins.length;
+-    wins.forEach(([wx, wy, ww, wh], i) => {
+-      const t = tex.clone(); t.needsUpdate = true;
+-      // un solo monumento (al centro della foto) e solo in una finestra: le altre mostrano i palazzi
+-      // ai lati della stessa via, così la città è la stessa ma gli edifici non si ripetono
+-      // (le prime finestre: palazzo del bordo destro della foto, specchiato, così sembra un altro edificio)
+-      const last = i === n - 1, cw = n > 1 ? (last ? 0.58 : 0.3) : 1, ch = Math.min(1, cw * (W / H) / (ww / wh) * 1.3);
+-      if (n > 1 && !last) {
+-        // ogni finestra un ritaglio diverso dei bordi della foto: bordo destro specchiato, bordo sinistro, bordo destro
+-        const k = i % 3; t.repeat.set(k === 0 ? -cw : cw, 0.8); t.offset.set(k === 0 ? 1 : k === 1 ? 0 : 1 - cw, 0.12);
+-      }
+-      else { t.repeat.set(cw, ch); t.offset.set(n > 1 ? 0.42 : 0, Math.min(1 - ch, 0.3)); }
+-      const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({ map: t, fog: false }));
+-      m.position.set(wx + ww / 2, wy + wh / 2, z); g.add(m);
+-      // montante centrale del vetro
+-      const mu = new THREE.Mesh(new THREE.PlaneGeometry(0.06, wh), new THREE.MeshBasicMaterial({ color: '#111b24', fog: false }));
+-      mu.position.set(wx + ww / 2, wy + wh / 2, z + 0.004); g.add(mu);
+-    });
+-  };
+-  img.src = new URL(`../assets/o25/card_${CITY_ID}.jpg`, import.meta.url).href;
++  const top = Math.max(...wins.map((w) => w[1] + w[3])), bot = Math.min(...wins.map((w) => w[1]));
++  const span = maxX - minX, tall = top - bot, PPU = 90;
++  const W = Math.min(4096, Math.round(span * PPU)), H = Math.round(tall * PPU);
++  const c = document.createElement('canvas'); c.width = W; c.height = H;
++  const q = c.getContext('2d');
++  const rnd = mulberry32(CITY_ID.length * 977 + Math.round(span * 13));
++  const RR = (a, b) => a + rnd() * (b - a);
++  // cielo di smog: chiaro in alto a destra, più denso verso il basso
++  const sky = q.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#dfe2e3'); sky.addColorStop(0.6, '#c3ccd3'); sky.addColorStop(1, '#a9b6c1');
++  q.fillStyle = sky; q.fillRect(0, 0, W, H);
++  const veil = (a) => { const f = q.createLinearGradient(0, H * 0.35, 0, H); f.addColorStop(0, `rgba(201,208,214,0)`); f.addColorStop(1, `rgba(201,208,214,${a})`); q.fillStyle = f; q.fillRect(0, 0, W, H); };
++  const base = H * 0.97;
++  // piano lontano: blocchi bassi della città, quasi sciolti nella nebbia
++  q.fillStyle = '#9aa9b6';
++  for (let x = -20; x < W; x += RR(40, 90)) { const bw = RR(30, 80), bh = RR(H * 0.12, H * 0.32); q.fillRect(x, base - bh, bw, bh); }
++  veil(0.5);
++  // piano medio: i monumenti veri, distribuiti lungo tutta la veduta (uno per tratto, mai ripetuti)
++  const mons = PANO_MONUMENTS[CITY_ID] ?? PANO_MONUMENTS.milano, s = H / 140;
++  q.fillStyle = '#6f8597';
++  mons.forEach(([, draw], i) => { const x = W * (i + 0.5) / mons.length + RR(-W * 0.03, W * 0.03); draw(q, x, base, s * RR(0.9, 1.1)); });
++  // palazzi del piano medio tra un monumento e l'altro
++  for (let x = -10; x < W; x += RR(60, 120)) { const bw = RR(28, 60), bh = RR(H * 0.1, H * 0.24); q.fillRect(x, base - bh, bw, bh); }
++  veil(0.35);
++  // primo piano: tetti scuri vicini con abbaini, comignoli e antenne (sagome piene)
++  q.fillStyle = '#26384a';
++  for (let x = -10; x < W; x += RR(70, 150)) {
++    const bw = RR(60, 140), bh = RR(H * 0.06, H * 0.16);
++    q.fillRect(x, base - bh, bw, bh + 10);
++    if (rnd() < 0.6) q.fillRect(x + RR(5, bw - 15), base - bh - RR(8, 16), RR(5, 9), 16);
++    if (rnd() < 0.35) { const ax = x + RR(10, bw - 10); q.fillRect(ax, base - bh - RR(22, 34), 1.5, 34); q.fillRect(ax - 6, base - bh - 26, 12, 1.5); }
++    // poche finestre accese, calde e piccole
++    q.fillStyle = 'rgba(247,240,237,0.55)';
++    for (let k = 0; k < 4; k++) if (rnd() < 0.3) q.fillRect(x + RR(6, bw - 10), base - bh + RR(4, bh - 4), 4, 5);
++    q.fillStyle = '#26384a';
++  }
++  // nebbia bassa sopra tutto, più fitta in fondo
++  veil(0.18);
++  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
++  // ogni vetro inquadra il suo tratto del panorama
++  wins.forEach(([wx, wy, ww, wh]) => {
++    const t = tex.clone(); t.needsUpdate = true;
++    t.repeat.set(ww / span, wh / tall); t.offset.set((wx - minX) / span, (wy - bot) / tall);
++    const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({ map: t, fog: false }));
++    m.position.set(wx + ww / 2, wy + wh / 2, z); g.add(m);
++    const mu = new THREE.Mesh(new THREE.PlaneGeometry(0.06, wh), new THREE.MeshBasicMaterial({ color: '#111b24', fog: false }));
++    mu.position.set(wx + ww / 2, wy + wh / 2, z + 0.004); g.add(mu);
++  });
+ }
+ // teca dell'Home Hub (riferimento di Sere): vetro squadrato, bonsai, luce dall'alto, basamento con comandi
+ function hubCase(q, w, h) {
+@@ -2445,6 +2551,14 @@ return {
+   frame(dt, x, vel) {
+     S.t += dt;
+     SMOG.update(S.t, dt);
++    // velocità vera: se la logica dice "cammina" ma il personaggio è fermo (bloccato a un limite,
++    // congelato in una cutscene) le gambe non devono muoversi sul posto
++    if (dt > 0) {
++      const real = (x - (S.lastX ?? x)) / dt;
++      S.realV = (S.realV ?? 0) + (real - (S.realV ?? 0)) * Math.min(1, dt * 14);
++      if (vel && Math.abs(S.realV) < Math.abs(vel)) vel = Math.sign(vel) * Math.abs(S.realV);
++    }
++    S.lastX = x;
+     S.vel = vel;
+     S.x = x;
+     if (Math.abs(vel) > 0.15) S.dir = Math.sign(vel);
+@@ -2456,9 +2570,11 @@ return {
+       S.amt = Math.min(1, S.amt + dt * 5);                       // riparte: il passo si apre in ~0.2 s
+     } else {
+       // si ferma: finisce il mezzo passo fino alla posa d'appoggio, poi chiude le gambe
+-      const target = Math.ceil(S.phase / Math.PI - 1e-4) * Math.PI;
+-      if (target - S.phase > 1e-4) S.phase = Math.min(target, S.phase + Math.max(2.5, S.vel0 * 2.35) * dt);
+-      else S.amt = Math.max(0, S.amt - dt * 4);
++      // si ferma: le gambe si chiudono subito verso la posa d'appoggio più vicina (niente mezzo passo
++      // fatto sul posto), il passo si richiude in ~0.25 s mentre la fase scivola alla posa
++      const target = Math.round(S.phase / Math.PI) * Math.PI;
++      S.phase += (target - S.phase) * Math.min(1, dt * 10);
++      S.amt = Math.max(0, S.amt - dt * 4);
+     }
+     if (going) S.vel0 = Math.abs(S.vel);
+     let tex;
+@@ -2489,7 +2605,7 @@ return {
+     // da fermo respira appena (niente tratto che vibra)
+     hero.flip.scale.y = 1 + (1 - S.amt) * 0.012 * Math.sin(S.t * 2.4);
+     hero.flip.scale.x = SHOW.pose === 'back' || SHOW.care ? 1 : S.dir;
+-    if (hero.packGlow) { const bk = SHOW.pose === 'back' || SHOW.care; hero.packGlow.position.x = bk ? 0 : -0.3; hero.packGlow.position.y = bk ? 1.5 : 1.62; hero.packGlow.material.opacity = 0.42 + 0.1 * Math.sin(performance.now() / 700); hero.packGlow.visible = !SHOW.bare; }
++    if (hero.packGlow) { const bk = SHOW.pose === 'back' || SHOW.care; hero.packGlow.position.x = bk ? 0 : -0.3; hero.packGlow.position.y = bk ? 1.5 : 1.62; hero.packGlow.material.opacity = 0.42 + 0.1 * Math.sin(performance.now() / 700); hero.packGlow.visible = !SHOW.bare || !!SHOW.care; }
+     hero.root.position.x = S.x;
+     // attraversa la porta: entra nel vano di spalle (uscita) o ne esce verso la stanza (entrata)
+     if (SHOW.dw) {
+@@ -2520,14 +2636,21 @@ return {
+     // piante 3D davanti al vetro quando lo zaino si vede di spalle (cura o posa di spalle)
+     {
+       const care = hero.mat.map === careTex, bk = care || hero.mat.map === hero.back[0];
+-      packPlants.visible = bk && !SHOW.bare;
++      // durante una task lo zaino è sempre sulla schiena (anche se prima era posato sull'hub)
++      packPlants.visible = bk && (!SHOW.bare || care);
+       if (packPlants.visible) {
+         const c = SHOW.care;
+         // terra della teca: cura (vetro più grande) o posa di spalle; coordinate del foglio → spazio locale
+         packPlants.position.set(0, care ? 2.55 - 1.134 : 2.55 - 1.19, 0.03);
++        packPlants.userData.hw = 0.235; packPlants.userData.hh = care ? 0.37 : 0.48;
+         swayPlants(packPlants, dt, c ? (c.venting || c.hold && c.goal === 'air' ? 2.4 : 0.5) : 0.4, c ? (c.light ?? 1) : 1, c && (c.air ?? 1) < 0.4 ? 0.35 : 0);
+       }
++      if (SHOW.room?.hubPack) SHOW.room.hubPack.visible = SHOW.bare && !SHOW.care;
+       for (const pl of hubPlants) if (pl.parent?.visible) swayPlants(pl, dt, 0.3, 1);
++      // fine task riuscita: festa nella teca (una volta sola per esito)
++      const cc = SHOW.care;
++      if (cc && cc.result === 'ok' && !cc.celebrated) { cc.celebrated = true; celebrate(); }
++      updateCelebrate(dt);
+     }
+     if (S.faint > 0) {
+       S.faint = Math.min(1, S.faint + dt * 1.6);
+@@ -2615,6 +2738,8 @@ return {
+   decor: addDecor,
+   // INTERNI: kind = 'home' | 'office' | 'bus' (null = di nuovo in strada). Ritorna la stanza:
+   // { x0, ppm, points (px su 1280), toM(px) } per passare dalla logica in pixel ai metri
++  // festa di luce attorno allo zaino (fine di un passo del tutorial o di una task)
++  celebrate() { celebrate(); },
+   hasRoom(kind) { return ['home', 'office', 'bus', 'mensa'].includes(kind); },
+   room(kind) {
+     for (const n of streetNpcs.splice(0)) scene.remove(n);

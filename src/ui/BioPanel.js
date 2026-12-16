@@ -871,18 +871,6 @@ export class BioPanel {
     const bg = scene.add.graphics();
     softPanel(bg, -w / 2, -90, w, 180, { fill: ok ? T.teal : T.night, r: 20, alpha: 0.88 });
     fb.add([bg, t1, t2]);
-    if (ok) {
-      // stelline attorno alla scritta
-      const st = scene.add.graphics();
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        const rx = Math.cos(a) * (w / 2 + 30), ry = Math.sin(a) * 120;
-        st.fillStyle(i % 2 ? T.lime : T.coral, 1);
-        st.fillTriangle(rx, ry - 10, rx - 6, ry + 6, rx + 6, ry + 6);
-      }
-      fb.add(st);
-      scene.tweens.add({ targets: st, angle: 12, duration: 1600 });
-    }
     fb.setScale(0.4).setAlpha(0);
     scene.tweens.add({ targets: fb, scale: 1, alpha: 1, duration: 280, ease: "Back.easeOut" });
     if (!ok) scene.tweens.add({ targets: fb, x: VIEW.w / 2 + 8, duration: 60, yoyo: true, repeat: 3, delay: 280 });

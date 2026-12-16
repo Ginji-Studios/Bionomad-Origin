@@ -45,24 +45,42 @@ export function eventCue(scene, step, done, { at, emergency = false } = {}) {
     done?.();
   };
 
-  // ---- 1) punto esclamativo sopra il personaggio
+  // ---- 1) punto esclamativo sopra il personaggio, nello stile del gioco: un cerchio di vetro scuro
+  //         con il "!" in bianco minerale, un alone di luce che respira e un'onda che si allarga
   const bx = Math.round(at?.x ?? VIEW.w / 2);
   const by = Math.round(Math.max(90, at?.y ?? VIEW.h / 2 - 160));
+  const R = 38;
   const bang = scene.add.container(bx, by).setScrollFactor(0).setDepth(D);
+  const halo = scene.add.image(0, 0, glowTexture(scene)).setBlendMode("ADD").setAlpha(0).setScale(0.55);
   const g = scene.add.graphics();
-  // fumetto bianco con il bordo d'inchiostro e la punta verso la testa
-  g.fillStyle(T.night, 1);
-  g.fillRoundedRect(-34, -58, 68, 84, 16);
-  g.fillTriangle(-12, 22, 12, 22, 0, 42);
-  g.fillStyle(emergency ? 0x7d98ad : T.paper, 1);
-  g.fillRoundedRect(-28, -52, 56, 72, 12);
-  g.fillTriangle(-7, 18, 7, 18, 0, 32);
-  const mark = scene.add.text(0, -16, "!", { fontFamily: FONT, fontSize: "64px", fontStyle: "bold", color: emergency ? "#111B24" : "#2B5D82", resolution: 2 }).setOrigin(0.5);
-  bang.add([g, mark]);
+  softPanel(g, -R, -R, R * 2, R * 2, { fill: T.teal, r: R, alpha: 0.9 });
+  // punta morbida verso la testa
+  g.fillStyle(T.teal, 0.9);
+  g.fillTriangle(-9, R - 3, 9, R - 3, 0, R + 11);
+  // anello di luce sottile attorno al vetro
+  g.lineStyle(1.5, T.paper, emergency ? 0.85 : 0.55);
+  g.strokeCircle(0, 0, R - 5);
+  const mark = scene.add.text(0, 1, "!", { fontFamily: FONT, fontSize: "50px", fontStyle: "bold", color: "#F7F0ED", resolution: 2 }).setOrigin(0.5);
+  bang.add([halo, g, mark]);
   all.push(bang);
-  bang.setScale(0.2, 0.2).setAlpha(0);
-  scene.tweens.add({ targets: bang, scaleX: 1, scaleY: 1, alpha: 1, y: by - 14, duration: 220, ease: "Back.easeOut" });
-  scene.tweens.add({ targets: bang, y: by - 4, duration: 140, delay: 240, yoyo: true, repeat: 1, ease: "Sine.easeInOut" });
+  // onde di luce che si allargano dal cerchio quando compare (due, in emergenza tre)
+  const waves = [];
+  for (let i = 0; i < (emergency ? 3 : 2); i++) {
+    const w = scene.add.graphics().setScrollFactor(0).setDepth(D - 1).setPosition(bx, by - 10);
+    w.lineStyle(2, T.paper, 1);
+    w.strokeCircle(0, 0, R);
+    w.setAlpha(0).setScale(0.9);
+    waves.push(w);
+    all.push(w);
+    scene.tweens.add({ targets: w, scale: 2.4, alpha: { from: 0.6, to: 0 }, duration: 900, delay: 120 + i * 260, ease: "Sine.easeOut" });
+  }
+  bang.setScale(0.3).setAlpha(0);
+  scene.tweens.add({ targets: bang, scale: 1, alpha: 1, y: by - 10, duration: 320, ease: "Back.easeOut" });
+  scene.tweens.add({ targets: halo, alpha: 0.9, duration: 260, delay: 80 });
+  // l'alone respira finché il cerchio resta a schermo
+  scene.tweens.add({ targets: halo, scale: 0.7, duration: emergency ? 260 : 420, delay: 340, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+  // il "!" fa un piccolo cenno, senza saltelli da fumetto
+  scene.tweens.add({ targets: mark, scaleY: { from: 0.7, to: 1 }, duration: 380, delay: 120, ease: "Back.easeOut" });
   Sfx.heads?.();
 
   // ---- 2) titolone
@@ -137,4 +155,22 @@ export function headAt(scene, player) {
   if (sp) return { x: sp.x, y: sp.y - 75 };
   if (!player?.img) return null;
   return { x: player.img.x - scene.cameras.main.scrollX, y: player.img.y - 380 * (player.s ?? 1) };
+}
+
+// alone morbido (luce additiva) dietro al punto esclamativo
+function glowTexture(scene) {
+  const key = "cue_glow";
+  if (scene.textures.exists(key)) return key;
+  const S = 256, c = document.createElement("canvas");
+  c.width = c.height = S;
+  c._noFilm = true;
+  const x = c.getContext("2d");
+  const gr = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, "rgba(247,240,237,0.5)");
+  gr.addColorStop(0.35, "rgba(205,220,230,0.2)");
+  gr.addColorStop(1, "rgba(125,152,173,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, S, S);
+  scene.textures.addCanvas(key, c);
+  return key;
 }
