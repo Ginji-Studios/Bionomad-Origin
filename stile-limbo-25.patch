@@ -1,0 +1,143 @@
+diff --git a/index.html b/index.html
+index 4cb7d25..5b4fe18 100644
+--- a/index.html
++++ b/index.html
+@@ -41,16 +41,16 @@
+       }
+       body::before {
+         background:
+-          radial-gradient(ellipse 60% 55% at 50% 46%, rgba(165, 181, 194, 0.22), rgba(165, 181, 194, 0) 70%),
+-          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='420' viewBox='0 0 900 420'%3E%3Cg fill='%232B5D82' fill-opacity='0.35'%3E%3Cpath d='M0 420V330h40v-40h30v40h25v-70h35v70h20V300h30v120z'/%3E%3Cpath d='M190 420V350h20v-25h15v-30h12v-40h10v-60l6-20 6 20v60h10v40h12v30h15v25h20v70z'/%3E%3Cpath d='M330 420V320h50v100zM390 420V345h28v75z'/%3E%3Cpath d='M450 420V250h-8v-70h56v70h-8v170z'/%3E%3Cpath d='M520 420V330h40v90zM565 420V300h22v120z'/%3E%3Cpath d='M640 420l8-230h4l2-18h6l2 18h4l8 230z'/%3E%3Cpath d='M700 420V340h60v80zM770 420V315h35v105zM815 420V350h85v70z'/%3E%3C/g%3E%3C/svg%3E") bottom 70px left 0 / 900px 420px repeat-x,
++          radial-gradient(ellipse 60% 55% at 50% 46%, rgba(165, 181, 194, 0.07), rgba(165, 181, 194, 0) 70%),
++          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='420' viewBox='0 0 900 420'%3E%3Cg fill='%23364a5c' fill-opacity='0.35'%3E%3Cpath d='M0 420V330h40v-40h30v40h25v-70h35v70h20V300h30v120z'/%3E%3Cpath d='M190 420V350h20v-25h15v-30h12v-40h10v-60l6-20 6 20v60h10v40h12v30h15v25h20v70z'/%3E%3Cpath d='M330 420V320h50v100zM390 420V345h28v75z'/%3E%3Cpath d='M450 420V250h-8v-70h56v70h-8v170z'/%3E%3Cpath d='M520 420V330h40v90zM565 420V300h22v120z'/%3E%3Cpath d='M640 420l8-230h4l2-18h6l2 18h4l8 230z'/%3E%3Cpath d='M700 420V340h60v80zM770 420V315h35v105zM815 420V350h85v70z'/%3E%3C/g%3E%3C/svg%3E") bottom 70px left 0 / 900px 420px repeat-x,
+           url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='300' viewBox='0 0 700 300'%3E%3Cg fill='%23111B24' fill-opacity='0.85'%3E%3Cpath d='M0 300V230h60v70zM70 300V200l70-40 70 40v100z'/%3E%3Cpath d='M80 205v-45h3v-12l2-6 2 6v12h3v45zM110 190v-60h3v-14l2-7 2 7v14h3v60zM137 170v-75h3v-16l2-8 2 8v16h3v75zM164 190v-60h3v-14l2-7 2 7v14h3v60zM192 205v-45h3v-12l2-6 2 6v12h3v45z'/%3E%3Cpath d='M220 300V250h50v50zM280 300V215h36v85zM330 300V240h70v60z'/%3E%3Cpath d='M410 300V180h30v120zM450 300V255h60v45zM520 300V225h40v75zM570 300V245h130v55z'/%3E%3C/g%3E%3C/svg%3E") bottom 0 left 120px / 700px 300px repeat-x,
+-          linear-gradient(180deg, #111b24 0%, #1c2b39 40%, #3d5f7a 72%, #1c2b39 100%);
++          linear-gradient(180deg, #111b24 0%, #18242f 45%, #22313f 72%, #111b24 100%);
+         animation: cityDrift 160s linear infinite;
+       }
+       body::after {
+         background:
+-          radial-gradient(ellipse 120% 40% at 30% 78%, rgba(247, 240, 237, 0.10), transparent 70%),
+-          radial-gradient(ellipse 120% 35% at 75% 64%, rgba(247, 240, 237, 0.08), transparent 70%),
++          radial-gradient(ellipse 120% 40% at 30% 78%, rgba(247, 240, 237, 0.05), transparent 70%),
++          radial-gradient(ellipse 120% 35% at 75% 64%, rgba(247, 240, 237, 0.04), transparent 70%),
+           radial-gradient(ellipse 140% 120% at 50% 50%, transparent 55%, rgba(17, 27, 36, 0.85) 100%);
+         animation: smogBreath 18s ease-in-out infinite alternate;
+       }
+diff --git a/src/world/street3d.js b/src/world/street3d.js
+index 6b046b5..0a00fe5 100644
+--- a/src/world/street3d.js
++++ b/src/world/street3d.js
+@@ -2097,7 +2097,8 @@ function npcTexture(k) {
+ }
+ const npcs = [];
+ function addNpc(parent, x, z, k, faceLeft = true) {
+-  const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: npcTexture(k), alphaTest: 0.5, side: THREE.DoubleSide }));
++  // stessa sagoma dei passanti (niente respiratore chiaro): nessuno si confonde col protagonista
++  const m = new THREE.Mesh(new THREE.PlaneGeometry(HERO_W, HERO_H), new THREE.MeshBasicMaterial({ map: crowdSet(k % 4).idle, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
+   const root = new THREE.Group(); root.position.set(x, 0, z); root.scale.setScalar(1.12);
+   m.position.y = HERO_H / 2 - 0.05; if (faceLeft) m.scale.x = -1; root.add(m);
+   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), flat(INK)); sh.rotation.x = -Math.PI / 2; sh.scale.x = 1.3; sh.position.y = 0.025; root.add(sh);
+@@ -2399,6 +2400,8 @@ function buildRoom(kind) {
+       pbox(g, 0.9, 0.6, 0.06, dx, 1.45, BACK + 1.3, { front: (q, w, h) => { D.fill(q, INK, 0, 0, w, h); D.rect(q, 0.05, 0.05, w - 0.1, h - 0.14, i % 2 ? STYLE.yellow : STYLE.cobaltLight, 0); }, side: INK, ppu: 60 });
+       pbox(g, 0.6, 0.12, 0.6, dx + 0.3, 0.6, BACK + 2.6, { front: INK, side: INK, top: STYLE.cobaltMid, ppu: 20 });
+       pmesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), INK, dx + 0.3, 0.3, BACK + 2.6, 0);
++      // colleghi al lavoro, di spalle, davanti al monitor (una scrivania resta libera)
++      if (i !== 1) sitPerson(g, dx + 0.15, 0.62, BACK + 2.7, i, 'back', true);
+     }
+     // bancone con l'hub, cestino, condizionatore e capo
+     const hx = at(P.hub);
+@@ -2406,7 +2409,6 @@ function buildRoom(kind) {
+     pcyl(g, 0.25, 0.2, 0.6, 12, at(P.can), 0.3, BACK + 1.2, (q, w, h) => { D.fill(q, STYLE.cobaltMid, 0, 0, w, h); for (let x = 0.1; x < w; x += 0.12) D.line(q, x, 0, x, h, LW * 0.35); }, { ppu: 40 });
+     pbox(g, 1.6, 0.5, 0.35, at(P.ac), 3.8, BACK + 0.2, { front: (q, w, h) => { D.fill(q, STYLE.cream, 0, 0, w, h); for (let y = 0.3; y < h; y += 0.06) D.line(q, 0.1, y, w - 0.1, y, LW * 0.4); }, side: STYLE.cream, ppu: 50 });
+     addNpc(g, at(P.ac) + 1, BACK + 1.6, 3, true);
+-    addNpc(g, x0 + 4, BACK + 2.8, 0, false);
+     if (lk.fan) for (const fx of [x0 + 8, x0 + 18]) { pmesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), INK, fx, H - 0.3, BACK + 3, 0); for (let k = 0; k < 3; k++) { const b = pmesh(g, new THREE.BoxGeometry(1.4, 0.03, 0.22), STYLE.cream, fx, H - 0.6, BACK + 3, 0.02); b.rotation.y = k * 2.09; b.userData.fan = true; R0.fans = (R0.fans ?? []).concat(b); } }
+     plant(x0 + 1.2, BACK + 0.8, 1.4); plant(at(P.door) - 2.2, BACK + 0.8, 1.2);
+     R0.door = doorAt(g, at(P.door), BACK, H);
+@@ -2447,10 +2449,13 @@ function buildRoom(kind) {
+     };
+     table(at(P.hub) + 0.4, BACK + 2.1, 8.5);
+     table(at(P.hub) + 1.2, BACK + 3.6, 6.5);
++    // colleghi a pranzo: di fronte sulla panca lontana, di spalle su quella vicina
++    { let k = 0;
++      for (const dx of [-3.4, -1.2, 1.9, 3.3]) sitPerson(g, at(P.hub) + 0.4 + dx, 0.5, BACK + 2.1 - 0.75, k++, 'front');
++      for (const dx of [-2.6, 0.8]) sitPerson(g, at(P.hub) + 0.4 + dx, 0.5, BACK + 2.1 + 0.75, k++, 'back');
++      for (const dx of [-2.2, 0.3, 2.4]) sitPerson(g, at(P.hub) + 1.2 + dx, 0.5, BACK + 3.6 - 0.75, k++, 'front'); }
+     // colleghi a pranzo e chi aspetta al bancone
+     addNpc(g, cx + 1.2, BACK + 1.9, 1, false);
+-    addNpc(g, at(P.hub) + 3.2, BACK + 1.35, 2, true);
+-    addNpc(g, at(P.hub) - 2.4, BACK + 2.85, 0, false);
+     plant(at(P.door) - 2.2, BACK + 0.8, 1.2);
+     R0.door = doorAt(g, at(P.door), BACK, H);
+     R0.points = P;
+@@ -2570,6 +2575,61 @@ function seatedTex(k) {
+   }, 140, 0, false).map);
+   return seatedTexs[k];
+ }
++// colleghi seduti visti di spalle (scrivania, panca vicina) o di fronte (panca lontana in mensa).
++// act: 0/1 = due fotogrammi che si alternano (battere sui tasti, portare la forchetta alla bocca)
++const personTexs = {};
++function personTex(k, view, act, chair = false) {
++  const key = `${k}_${view}_${act}_${chair}`;
++  if (personTexs[key]) return personTexs[key];
++  const P = { ...STYLE.person, ...NPC_LOOKS[k % 3] }, v = k % 4;
++  personTexs[key] = withBlue(() => face(0.9, 1.3, (g, w, h) => {
++    const cx = w / 2, hy = 0.5, sy = 0.72;
++    // busto
++    D.shape(g, P.jacket, 0, () => { g.moveTo(cx - 0.2, h); g.quadraticCurveTo(cx - 0.25, sy + 0.1, cx - 0.21, sy); g.quadraticCurveTo(cx, sy - 0.08, cx + 0.21, sy); g.quadraticCurveTo(cx + 0.25, sy + 0.1, cx + 0.2, h); g.closePath(); });
++    // braccia
++    if (view === 'back') {
++      const e = act ? 0.02 : -0.01;
++      capsule(g, [cx - 0.2, sy + 0.04], [cx - 0.28, sy + 0.28 + e], 0.055, 0.05, P.hoodie); capsule(g, [cx - 0.28, sy + 0.28 + e], [cx - 0.14, sy + 0.34], 0.05, 0.045, P.hoodie);
++      capsule(g, [cx + 0.2, sy + 0.04], [cx + 0.28, sy + 0.28 - e], 0.055, 0.05, P.hoodie); capsule(g, [cx + 0.28, sy + 0.28 - e], [cx + 0.14, sy + 0.34], 0.05, 0.045, P.hoodie);
++    } else {
++      capsule(g, [cx - 0.2, sy + 0.04], [cx - 0.27, sy + 0.3], 0.055, 0.05, P.hoodie); capsule(g, [cx - 0.27, sy + 0.3], [cx - 0.08, sy + 0.38], 0.05, 0.045, P.hoodie);
++      if (act) { capsule(g, [cx + 0.2, sy + 0.04], [cx + 0.29, sy + 0.24], 0.055, 0.05, P.hoodie); capsule(g, [cx + 0.29, sy + 0.24], [cx + 0.09, hy + 0.1], 0.05, 0.045, P.hoodie); D.line(g, cx + 0.09, hy + 0.1, cx + 0.03, hy + 0.02, 0.018, STYLE.cobaltLight); }
++      else { capsule(g, [cx + 0.2, sy + 0.04], [cx + 0.27, sy + 0.3], 0.055, 0.05, P.hoodie); capsule(g, [cx + 0.27, sy + 0.3], [cx + 0.08, sy + 0.38], 0.05, 0.045, P.hoodie); }
++    }
++    // collo e testa
++    D.fill(g, P.skin, cx - 0.05, hy + 0.08, 0.1, 0.14);
++    D.circle(g, cx, hy, 0.12, P.skin);
++    if (view === 'back') D.shape(g, INK, 0, () => { g.arc(cx, hy, 0.125, Math.PI * 0.9, Math.PI * 2.1); g.quadraticCurveTo(cx, hy + 0.12, cx - 0.12, hy + 0.04); g.closePath(); });
++    else {
++      D.shape(g, INK, 0, () => { g.arc(cx, hy, 0.125, Math.PI * 1.05, Math.PI * 1.95); g.quadraticCurveTo(cx, hy - 0.06, cx - 0.12, hy - 0.03); g.closePath(); });
++      // mascherina di stoffa: sul viso, oppure abbassata sotto il mento mentre mangia
++      if (act) D.fill(g, P.pocket, cx - 0.09, hy + 0.11, 0.18, 0.05); else D.shape(g, P.pocket, 0, () => { g.moveTo(cx - 0.1, hy + 0.01); g.lineTo(cx + 0.1, hy + 0.01); g.quadraticCurveTo(cx + 0.09, hy + 0.11, cx, hy + 0.12); g.quadraticCurveTo(cx - 0.09, hy + 0.11, cx - 0.1, hy + 0.01); g.closePath(); });
++    }
++    // copricapo
++    if (v === 0) { D.shape(g, P.hoodie, 0, () => { g.ellipse(cx, hy - 0.06, 0.13, 0.09, 0, Math.PI, 0); g.closePath(); }); D.shape(g, P.hoodie, 0, () => g.ellipse(cx, hy - 0.06, 0.21, 0.03, 0, 0, Math.PI * 2)); }
++    else if (v === 1) D.shape(g, P.hoodie, 0, () => { g.arc(cx, hy, 0.155, Math.PI * 0.85, Math.PI * 2.15); if (view === 'back') g.arc(cx, hy, 0.155, Math.PI * 0.15, Math.PI * 0.85); g.closePath(); });
++    else if (v === 2) D.shape(g, P.hoodie, 0, () => { g.ellipse(cx, hy - 0.04, 0.135, 0.1, 0, Math.PI, 0); g.closePath(); });
++    // schienale della sedia d'ufficio davanti alla schiena
++    if (chair) { D.shape(g, INK, 0, () => { g.moveTo(cx - 0.22, h - 0.02); g.lineTo(cx - 0.2, sy + 0.2); g.quadraticCurveTo(cx, sy + 0.14, cx + 0.2, sy + 0.2); g.lineTo(cx + 0.22, h - 0.02); g.closePath(); }); }
++  }, 140, 0, false).map);
++  return personTexs[key];
++}
++// persone delle stanze che si muovono appena (due fotogrammi che si alternano a ritmo proprio)
++const roomPeople = [];
++function sitPerson(parent, x, seatY, z, k, view, chair = false) {
++  const A = personTex(k, view, 0, chair), B = personTex(k, view, 1, chair), sc = 1.12;
++  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3), new THREE.MeshBasicMaterial({ map: A, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide }));
++  m.scale.setScalar(sc); m.position.set(x, seatY + 0.65 * sc - 0.02, z); parent.add(m);
++  roomPeople.push({ m, A, B, t: Math.random() * 3, per: view === 'back' && chair ? 0.35 + Math.random() * 0.2 : 1.2 + Math.random() * 1.4, on: false });
++  return m;
++}
++function updateRoomPeople(dt) {
++  for (const p of roomPeople) {
++    if (!p.m.parent?.visible) continue;
++    p.t += dt;
++    if (p.t > p.per * (p.on ? 0.6 : 1)) { p.t = 0; p.on = !p.on; p.m.material.map = p.on ? p.B : p.A; }
++  }
++}
+ const crowd = [];
+ function makeCrowd() {
+   const r = mulberry32(777);
+@@ -2721,6 +2781,7 @@ return {
+     S.t += dt;
+     SMOG.update(S.t, dt);
+     updateCrowd(dt, x);
++    updateRoomPeople(dt);
+     // velocità vera: se la logica dice "cammina" ma il personaggio è fermo (bloccato a un limite,
+     // congelato in una cutscene) le gambe non devono muoversi sul posto
+     if (dt > 0) {

@@ -26,12 +26,61 @@
         -webkit-user-select: none;
         user-select: none;
         -webkit-tap-highlight-color: transparent;
-        background: #10342b;
         font-family: "Roboto Mono", ui-monospace, monospace;
+        background: #111b24;
+      }
+      /* bande laterali (desktop): la città nella nebbia, due file di sagome che scorrono piano,
+         un velo di smog che respira e la luce fredda al centro, dietro al gioco */
+      body::before,
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+      }
+      body::before {
+        background:
+          radial-gradient(ellipse 60% 55% at 50% 46%, rgba(165, 181, 194, 0.07), rgba(165, 181, 194, 0) 70%),
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='420' viewBox='0 0 900 420'%3E%3Cg fill='%23364a5c' fill-opacity='0.35'%3E%3Cpath d='M0 420V330h40v-40h30v40h25v-70h35v70h20V300h30v120z'/%3E%3Cpath d='M190 420V350h20v-25h15v-30h12v-40h10v-60l6-20 6 20v60h10v40h12v30h15v25h20v70z'/%3E%3Cpath d='M330 420V320h50v100zM390 420V345h28v75z'/%3E%3Cpath d='M450 420V250h-8v-70h56v70h-8v170z'/%3E%3Cpath d='M520 420V330h40v90zM565 420V300h22v120z'/%3E%3Cpath d='M640 420l8-230h4l2-18h6l2 18h4l8 230z'/%3E%3Cpath d='M700 420V340h60v80zM770 420V315h35v105zM815 420V350h85v70z'/%3E%3C/g%3E%3C/svg%3E") bottom 70px left 0 / 900px 420px repeat-x,
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='300' viewBox='0 0 700 300'%3E%3Cg fill='%23111B24' fill-opacity='0.85'%3E%3Cpath d='M0 300V230h60v70zM70 300V200l70-40 70 40v100z'/%3E%3Cpath d='M80 205v-45h3v-12l2-6 2 6v12h3v45zM110 190v-60h3v-14l2-7 2 7v14h3v60zM137 170v-75h3v-16l2-8 2 8v16h3v75zM164 190v-60h3v-14l2-7 2 7v14h3v60zM192 205v-45h3v-12l2-6 2 6v12h3v45z'/%3E%3Cpath d='M220 300V250h50v50zM280 300V215h36v85zM330 300V240h70v60z'/%3E%3Cpath d='M410 300V180h30v120zM450 300V255h60v45zM520 300V225h40v75zM570 300V245h130v55z'/%3E%3C/g%3E%3C/svg%3E") bottom 0 left 120px / 700px 300px repeat-x,
+          linear-gradient(180deg, #111b24 0%, #18242f 45%, #22313f 72%, #111b24 100%);
+        animation: cityDrift 160s linear infinite;
+      }
+      body::after {
+        background:
+          radial-gradient(ellipse 120% 40% at 30% 78%, rgba(247, 240, 237, 0.05), transparent 70%),
+          radial-gradient(ellipse 120% 35% at 75% 64%, rgba(247, 240, 237, 0.04), transparent 70%),
+          radial-gradient(ellipse 140% 120% at 50% 50%, transparent 55%, rgba(17, 27, 36, 0.85) 100%);
+        animation: smogBreath 18s ease-in-out infinite alternate;
+      }
+      @keyframes cityDrift {
+        from { background-position: 0 0, left 0 bottom 70px, left 120px bottom 0, 0 0; }
+        to { background-position: 0 0, left -900px bottom 70px, left -580px bottom 0, 0 0; }
+      }
+      @keyframes smogBreath {
+        from { opacity: 0.75; transform: translateX(-2%); }
+        to { opacity: 1; transform: translateX(2%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body::before, body::after { animation: none; }
+      }
+      html {
+        background: #111b24;
+      }
+      body {
+        background: transparent !important;
+      }
+      #game {
+        z-index: 1;
       }
       #game {
         position: fixed;
         inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      }
+      /* bordo morbido tra il gioco e le bande: il gioco sembra uscire dalla nebbia */
+      #game canvas {
+        box-shadow: 0 0 90px 40px rgba(17, 27, 36, 0.92);
       }
       canvas {
         image-rendering: pixelated;
