@@ -1,7 +1,10 @@
-// controlli del BIONOMAD (Arduino UNO R4 WiFi), su una di due strade:
-//   - Wi-Fi (tablet): WebSocket verso ws://<indirizzo dell'Arduino>:81. L'indirizzo scorre sulla
-//     matrice di LED all'avvio; si scrive una volta in "COLLEGA LA PIANTA" (o con ?pianta=192.168.1.23
-//     nell'indirizzo della pagina) e resta salvato: da lì in poi il gioco si ricollega da solo.
+// controlli del BIONOMAD (Arduino UNO R4 WiFi), su una di tre strade:
+//   - internet (tablet, anche iPad): Arduino e gioco si collegano allo stesso server MQTT pubblico
+//     (cifrato) e si scambiano le righe sull'argomento o2rigin/<codice>/... Il codice (6 cifre)
+//     scorre sulla matrice di LED all'avvio; si scrive una volta in "COLLEGA LA PIANTA"
+//     (o con ?pianta=482913 nell'indirizzo della pagina) e resta salvato: poi si ricollega da solo.
+//   - Wi-Fi locale (solo Android/PC: iPad lo blocca): scrivendo l'indirizzo dell'Arduino
+//     (es. 192.168.1.23) invece del codice, WebSocket diretto verso ws://<indirizzo>:81.
 //   - cavo USB (PC): Web Serial, 9600 baud.
 // Le righe scambiate sono le stesse sulle due strade.
 // Dall'Arduino:
@@ -16,6 +19,9 @@
 const BAUD = 9600;
 const WS_PORT = 81;
 const HOST_KEY = "bionomad.pianta.host";
+// server MQTT pubblico: deve essere lo stesso di SERVER_MQTT nello sketch (internet.h)
+const MQTT_URL = "wss://broker.hivemq.com:8884/mqtt";
+const MQTT_LIB = "https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.esm.js";
 
 export const VIAL_COLORS = {
   1: { name: "VERDE", color: 0x5c9a6b },
@@ -48,6 +54,8 @@ let port = null;
 let writer = null;
 // collegamento Wi-Fi
 let socket = null;
+// collegamento via internet (MQTT): { client, topic } quando la pianta risponde
+let mqttLink = null;
 let socketHost = null;
 let socketRetry = null;
 let lastFromArduino = 0;
@@ -180,6 +188,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (writer) writer.write("X\n").catch(() => {});
     if (socket?.readyState === WebSocket.OPEN) socket.send("X\n");
+    if (mqttLink) mqttLink.client.publish(mqttLink.topic, "X\n");
   });
 }
 
@@ -313,6 +322,83 @@ function openSocket(host) {
   });
 }
 
+// 6 cifre = codice della pianta (via internet); altrimenti è l'indirizzo dell'Arduino (rete locale)
+const isCode = (host) => /^\d{4,8}$/.test(String(host).trim());
+const openRemote = (host) => (isCode(host) ? openMqtt(String(host).trim()) : openSocket(host));
+
+// via internet: ci si collega al server MQTT, si saluta la pianta e si aspetta che risponda (entro 8 s)
+async function openMqtt(code) {
+  let mqtt;
+  try {
+    const mod = await import(/* @vite-ignore */ MQTT_LIB);
+    mqtt = mod.default ?? mod;
+  } catch {
+    throw new Error("Senza internet non riesco a collegarmi alla pianta");
+  }
+  const fromPlant = `o2rigin/${code}/da-pianta`;
+  const toPlant = `o2rigin/${code}/da-gioco`;
+  return new Promise((resolve, reject) => {
+    const client = mqtt.connect(MQTT_URL, {
+      clientId: `o2rigin-gioco-${code}-${Math.random().toString(16).slice(2, 8)}`,
+      clean: true,
+      keepalive: 20,
+      connectTimeout: 8000,
+      reconnectPeriod: 0
+    });
+    let alive = false;
+    let hello = null;
+    let buffer = "";
+    const giveUp = (message) => {
+      clearInterval(hello);
+      clearTimeout(timeout);
+      client.end(true);
+      reject(new Error(message));
+    };
+    const timeout = setTimeout(() => giveUp(`Pianta ${code} non trovata: controlla il codice e che l'Arduino sia acceso e su internet`), 10000);
+    client.on("connect", () => {
+      client.subscribe(fromPlant);
+      // la pianta risponde solo a chi le scrive: "ci sono" ogni secondo finché non risponde
+      client.publish(toPlant, "K\n");
+      hello = setInterval(() => client.publish(toPlant, "K\n"), 1000);
+    });
+    client.on("message", (_topic, payload) => {
+      lastFromArduino = performance.now();
+      if (!alive) {
+        alive = true;
+        clearInterval(hello);
+        clearTimeout(timeout);
+        if (mqttLink) mqttLink.client.end(true);
+        mqttLink = { client, topic: toPlant };
+        socketHost = code;
+        connected();
+        // la pianta manda lo stato almeno una volta al secondo: niente per 4 s = scollegata
+        clearInterval(watchdog);
+        watchdog = setInterval(() => {
+          if (performance.now() - lastFromArduino > 4000) client.end(true);
+        }, 1000);
+        resolve(true);
+      }
+      buffer += `${payload.toString()}\n`;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      lines.forEach(parseLine);
+    });
+    client.on("error", () => {
+      if (!alive) giveUp("Server della pianta non raggiungibile: il tablet è collegato a internet?");
+    });
+    client.on("close", () => {
+      if (!alive) return;
+      alive = false;
+      if (mqttLink?.client !== client) return;
+      console.warn("Pianta scollegata (internet)");
+      mqttLink = null;
+      clearInterval(watchdog);
+      dropped();
+      retrySocket();
+    });
+  });
+}
+
 // Wi-Fi: finché la pianta non risponde si riprova ogni 3 s con l'ultimo indirizzo usato
 function retrySocket() {
   clearTimeout(socketRetry);
@@ -321,7 +407,7 @@ function retrySocket() {
   socketRetry = setTimeout(async () => {
     if (state.connected || opening) return;
     try {
-      await openSocket(host);
+      await openRemote(host);
     } catch {
       retrySocket();
     }
@@ -357,7 +443,7 @@ export const PlantSensors = {
   // PC con Chrome/Edge: cavo USB. Tablet (niente Web Serial): Wi-Fi, chiede l'indirizzo dell'Arduino.
   async connect() {
     if (!this.supported) {
-      const host = window.prompt("Indirizzo della pianta (scorre sulla matrice dell'Arduino all'avvio)", this.wifiHost ?? "");
+      const host = window.prompt("Codice della pianta (le 6 cifre che scorrono sulla matrice dell'Arduino all'avvio)", this.wifiHost ?? "");
       if (host === null) throw new Error("Collegamento annullato");
       return this.connectWifi(host);
     }
@@ -386,7 +472,7 @@ export const PlantSensors = {
     const host = savedHost();
     if (!host || state.connected || opening) return false;
     try {
-      await openSocket(host);
+      await openRemote(host);
       return true;
     } catch {
       retrySocket();
@@ -421,6 +507,12 @@ export const PlantSensors = {
       clearInterval(watchdog);
       ws.close();
     }
+    if (mqttLink) {
+      const { client } = mqttLink;
+      mqttLink = null;
+      clearInterval(watchdog);
+      client.end(true);
+    }
     connected();
     readLoop();
   },
@@ -428,11 +520,11 @@ export const PlantSensors = {
   // collegamento Wi-Fi: "192.168.1.23" (la porta 81 si aggiunge da sola). L'indirizzo resta salvato.
   async connectWifi(host) {
     const h = String(host ?? "").trim();
-    if (!h) throw new Error("Scrivi l'indirizzo che scorre sulla matrice dell'Arduino");
+    if (!h) throw new Error("Scrivi il codice che scorre sulla matrice dell'Arduino");
     clearTimeout(socketRetry);
     opening = true;
     try {
-      await openSocket(h);
+      await openRemote(h);
       saveHost(h);
     } finally {
       opening = false;
@@ -448,6 +540,7 @@ export const PlantSensors = {
   send(command) {
     if (writer) writer.write(`${command}\n`).catch(() => {});
     else if (socket?.readyState === WebSocket.OPEN) socket.send(`${command}\n`);
+    else if (mqttLink) mqttLink.client.publish(mqttLink.topic, `${command}\n`);
   },
 
   // respiro (0..100) da chiamare a ogni fotogramma: manda B1 quando scende sotto LOW_O2,

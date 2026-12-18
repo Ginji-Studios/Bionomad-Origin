@@ -1,8 +1,10 @@
 // O2RIGIN - prototipo con i pezzi del kit (Arduino UNO R4 WiFi)
 // Parla lo stesso protocollo che il gioco legge in src/input/PlantSensors.js, su due strade insieme:
-//   - Wi-Fi (tablet): server WebSocket sulla porta 81, vedi websocket.h e arduino_secrets.h
+//   - internet (tablet, anche iPad): server MQTT pubblico, vedi internet.h e arduino_secrets.h
+//   - Wi-Fi locale (tablet Android): server WebSocket sulla porta 81, vedi websocket.h
 //   - cavo USB (PC): Web Serial, 9600 baud
-// All'avvio la matrice di LED fa scorrere l'indirizzo da scrivere nel gioco (es. 192.168.1.23).
+// All'avvio la matrice di LED fa scorrere il codice della pianta (6 cifre) da scrivere nel gioco.
+// Libreria da installare: ArduinoMqttClient.
 //
 // Verso il gioco:
 //   START                      tasto avvio premuto e lasciato: conferma
@@ -33,6 +35,7 @@
 #include "Arduino_CapacitiveTouch.h"
 #include "Arduino_LED_Matrix.h"
 #include "websocket.h"
+#include "internet.h"
 
 ArduinoLEDMatrix matrice;
 // logo b+ (12 x 8): "b" a sinistra, "+" in apice come in biodom+
@@ -128,10 +131,11 @@ void mostraLogo(bool collegato) {
 }
 
 void aggiornaMatrice() {
-  if (tabletPronto && !tabletPrima) { matrice.renderBitmap(spunta, 8, 12); tSpunta = millis(); }
-  if (!tabletPronto && tabletPrima) { tSpunta = 0; mostraLogo(false); }
+  bool ora = tabletPronto || giocoInternet;
+  if (ora && !tabletPrima) { matrice.renderBitmap(spunta, 8, 12); tSpunta = millis(); }
+  if (!ora && tabletPrima) { tSpunta = 0; mostraLogo(false); }
   if (tSpunta && millis() - tSpunta > 2000) { tSpunta = 0; mostraLogo(true); }
-  tabletPrima = tabletPronto;
+  tabletPrima = ora;
 }
 
 void luci(bool s, bool i, bool a) {
@@ -188,6 +192,7 @@ bool aggiornaManopole() {
 void invia(const String& riga) {
   Serial.println(riga);
   wsInvia(riga);
+  internetInvia(riga);
 }
 
 void inviaStato() {
@@ -236,8 +241,11 @@ void setup() {
   matrice.begin();
   scorri("biodom+");                 // "biodom+" scorre una volta...
   matrice.renderBitmap(logo, 8, 12);
-  avviaWifi();                       // ...poi l'indirizzo da scrivere nel gioco sul tablet...
-  if (WiFi.status() != WL_NO_MODULE) scorri(indirizzo());
+  avviaWifi();                       // ...poi il codice da scrivere nel gioco sul tablet...
+  if (WiFi.status() != WL_NO_MODULE) {
+    avviaInternet(comando);
+    scorri(codicePianta());
+  }
   matrice.renderBitmap(logo, 8, 12); // ...poi resta fisso il logo b+
   if (!foglia.begin()) invia("# foglia: pin non supportato");
   foglia.setThreshold(SOGLIA);
@@ -268,6 +276,8 @@ void loop() {
 
   // comandi dal gioco: dal tablet (Wi-Fi)...
   wsLoop(comando);
+  // ...dal tablet via internet...
+  internetLoop();
   // ...e dal PC (cavo USB)
   while (Serial.available()) {
     char ch = Serial.read();
@@ -278,11 +288,12 @@ void loop() {
   // spunta / punto acceso quando il tablet si collega in Wi-Fi
   aggiornaMatrice();
 
-  // finché nessun tablet si è collegato (e il gioco non è aperto sul PC) l'indirizzo
+  // finché nessun tablet si è collegato (e il gioco non è aperto sul PC) il codice
   // torna a scorrere sulla matrice ogni 20 s, così si può leggere con calma
   static unsigned long tScritta = 0;
+  if (giocoInternet) tabletVisto = true;
   if (!tabletVisto && WiFi.status() != WL_NO_MODULE && millis() - ultimoDalGioco > 5000 && millis() - tScritta > 20000) {
-    scorri(indirizzo());
+    scorri(codicePianta());
     matrice.renderBitmap(logo, 8, 12);
     tScritta = millis();
   }
