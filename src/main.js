@@ -85,11 +85,16 @@ PlantSensors.autoConnect();
 let plantWas = false;
 // tablet (schermo touch, senza mouse): con la pianta collegata il touch sul gioco è spento,
 // si gioca solo con la pianta e i tasti. Il tocco serve ancora solo per lo schermo intero.
-const touchOnly = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+// tablet o telefono: user agent mobile, oppure iPad (si presenta come Mac ma ha il touch)
+const ua = navigator.userAgent || "";
+const isTablet = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 function touchLock(on) {
-  if (!touchOnly || !game.canvas) return;
-  game.canvas.style.pointerEvents = on ? "none" : "";
+  if (!isTablet || !game.input) return;
+  // Phaser ascolta il tocco anche su tutta la finestra: si spengono proprio touch e "mouse" (iPad)
+  if (game.input.touch) game.input.touch.enabled = !on;
+  if (game.input.mouse) game.input.mouse.enabled = !on;
 }
+game.events.once("ready", () => touchLock(PlantSensors.state.connected));
 PlantSensors.onChange((on) => {
   touchLock(on);
   if (on === plantWas) return;
