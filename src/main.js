@@ -2,7 +2,6 @@ import Phaser from "./phaser.js";
 import { toggleMute, unlockAudio } from "./systems/Sfx.js";
 import { gameConfig } from "./config/gameConfig.js";
 import { PauseScene } from "./scenes/PauseScene.js";
-import { setupTouchControls } from "./input/TouchControls.js";
 import { PlantSensors } from "./input/PlantSensors.js";
 import { filmOverlay, bandBackdrop } from "./ui/film.js";
 import { filmLook } from "./art/filmLook.js";
@@ -65,7 +64,21 @@ game.events.once("ready", () => {
 game.events.once("ready", () => filmOverlay(game.canvas));
 // smog sfumato nelle bande ai lati del gioco
 bandBackdrop();
-setupTouchControls();
+// niente pulsanti a schermo (ESC, INVIO...): sul tablet si gioca con la pianta e i tasti.
+// Schermo intero: il browser lo concede solo dopo un tocco, quindi lo si richiede a ogni tocco
+// finché non è attivo (se il gioco è installato come app è già a tutto schermo e non serve).
+function goFullscreen() {
+  const installed = window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: standalone)").matches;
+  if (installed || document.fullscreenElement || document.webkitFullscreenElement) return;
+  const el = document.documentElement;
+  const enter = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!enter) return;
+  Promise.resolve(enter.call(el, { navigationUI: "hide" }))
+    .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
+    .catch(() => {});
+}
+window.addEventListener("pointerup", goFullscreen);
+window.addEventListener("touchend", goFullscreen);
 // pagina ricaricata: se l'Arduino era già stato autorizzato, si ricollega da solo
 PlantSensors.autoConnect();
 // avviso in qualsiasi schermata quando la pianta si collega o si scollega (cavo o Wi-Fi)
