@@ -86,6 +86,7 @@ void avviaInternet(void (*ricevi)(String)) {
   argomentoDaPianta = "o2rigin/" + codice + "/da-pianta";
   argomentoDaGioco = "o2rigin/" + codice + "/da-gioco";
   tTentativoMqtt = millis();
+  Serial.print("# internet: codice pianta "); Serial.println(codice);   // subito, anche senza internet
   collegaMqtt();
 }
 
