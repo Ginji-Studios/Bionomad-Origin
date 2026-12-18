@@ -8,6 +8,7 @@ import { filmOverlay, bandBackdrop } from "./ui/film.js";
 import { filmLook } from "./art/filmLook.js";
 import { installBrand } from "./art/brand.js";
 import { installI18n } from "./config/i18n.js";
+import { toast } from "./ui/hud.js";
 
 // palette biodom (blu, stile a silhouette nello smog) su tutto quello che Phaser colora
 // (riempimenti, linee, testi, sfondi, tinte): i colori scritti nelle scene finiscono sulla rampa blu
@@ -67,6 +68,15 @@ bandBackdrop();
 setupTouchControls();
 // pagina ricaricata: se l'Arduino era già stato autorizzato, si ricollega da solo
 PlantSensors.autoConnect();
+// avviso in qualsiasi schermata quando la pianta si collega o si scollega (cavo o Wi-Fi)
+let plantWas = false;
+PlantSensors.onChange((on) => {
+  if (on === plantWas) return;
+  plantWas = on;
+  const scenes = game.scene.getScenes(true);
+  const top = scenes[scenes.length - 1];
+  if (top) toast(top, on ? "Pianta collegata ✓" : "Pianta scollegata", { duration: on ? 2200 : 3200 });
+});
 
 // schermo sempre acceso finché il gioco è aperto (niente standby di PC / tablet durante la mostra).
 // Il browser lo toglie quando la pagina va in secondo piano: lo si richiede appena torna visibile.

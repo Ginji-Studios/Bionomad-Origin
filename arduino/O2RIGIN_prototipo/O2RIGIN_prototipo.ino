@@ -108,6 +108,32 @@ const int P_AVVIO = 2, P_IRR = 6, P_ARIA = 5, P_BUZZER = 8;
 const int L_AVVIO = 3, L_IRR = 7, L_ARIA = 9;
 bool luceS = false, luceI = false, luceA = false;
 
+// tablet collegato in Wi-Fi: spunta per 2 s, poi il logo con un punto acceso in basso a destra
+uint8_t spunta[8][12] = {
+  {0,0,0,0,0,0,0,0,0,0,0,0},
+  {0,0,0,0,0,0,0,0,0,0,1,0},
+  {0,0,0,0,0,0,0,0,0,1,0,0},
+  {0,0,0,0,0,0,0,0,1,0,0,0},
+  {0,0,1,0,0,0,0,1,0,0,0,0},
+  {0,0,0,1,0,0,1,0,0,0,0,0},
+  {0,0,0,0,1,1,0,0,0,0,0,0},
+  {0,0,0,0,0,0,0,0,0,0,0,0}
+};
+bool tabletPrima = false;
+unsigned long tSpunta = 0;
+
+void mostraLogo(bool collegato) {
+  logo[7][11] = collegato ? 1 : 0;
+  matrice.renderBitmap(logo, 8, 12);
+}
+
+void aggiornaMatrice() {
+  if (tabletPronto && !tabletPrima) { matrice.renderBitmap(spunta, 8, 12); tSpunta = millis(); }
+  if (!tabletPronto && tabletPrima) { tSpunta = 0; mostraLogo(false); }
+  if (tSpunta && millis() - tSpunta > 2000) { tSpunta = 0; mostraLogo(true); }
+  tabletPrima = tabletPronto;
+}
+
 void luci(bool s, bool i, bool a) {
   luceS = s; luceI = i; luceA = a;
   digitalWrite(L_AVVIO, s ? HIGH : LOW);
@@ -248,6 +274,9 @@ void loop() {
     if (ch == '\n') { comando(rx); rx = ""; }
     else if (ch != '\r') rx += ch;
   }
+
+  // spunta / punto acceso quando il tablet si collega in Wi-Fi
+  aggiornaMatrice();
 
   // finché nessun tablet si è collegato (e il gioco non è aperto sul PC) l'indirizzo
   // torna a scorrere sulla matrice ogni 20 s, così si può leggere con calma

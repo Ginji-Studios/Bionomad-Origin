@@ -196,9 +196,9 @@ export class MenuScene extends Phaser.Scene {
     this.input.keyboard.on("keydown-ENTER", () => this.buttons[this.sel].press());
   }
 
-  // pulsante START del dispositivo = GIOCA
+  // pulsante START del dispositivo: conferma la voce scelta con le foglie (all'inizio è GIOCA)
   onStart() {
-    this.buttons?.[0]?.press();
+    this.buttons?.[this.sel ?? 0]?.press();
   }
 
   update(time, delta) {
@@ -296,7 +296,6 @@ export class MenuScene extends Phaser.Scene {
     try {
       await PlantSensors.connect();
       this.plantLabel(plantText());
-      toast(this, "Pianta collegata");
     } catch (error) {
       toast(this, error?.message ?? "Collegamento non riuscito", { duration: 3200 });
     }
