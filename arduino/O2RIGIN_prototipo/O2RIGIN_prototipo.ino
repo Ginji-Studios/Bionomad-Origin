@@ -249,6 +249,15 @@ void loop() {
     else if (ch != '\r') rx += ch;
   }
 
+  // finché nessun tablet si è collegato (e il gioco non è aperto sul PC) l'indirizzo
+  // torna a scorrere sulla matrice ogni 20 s, così si può leggere con calma
+  static unsigned long tScritta = 0;
+  if (!tabletVisto && WiFi.status() != WL_NO_MODULE && millis() - ultimoDalGioco > 5000 && millis() - tScritta > 20000) {
+    scorri(indirizzo());
+    matrice.renderBitmap(logo, 8, 12);
+    tScritta = millis();
+  }
+
   // gioco chiuso: niente "K" da 3 secondi → luci dei tasti spente
   if ((luceS || luceI || luceA) && millis() - ultimoDalGioco > 3000) luci(false, false, false);
 

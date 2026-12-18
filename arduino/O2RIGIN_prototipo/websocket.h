@@ -29,6 +29,7 @@ bool tabletPronto = false;            // handshake fatto: si possono mandare mes
 unsigned long tabletUltimo = 0;       // ultimo messaggio ricevuto dal tablet
 unsigned long tControlloWifi = 0, tControlloClient = 0;
 bool reteDiScorta = false;
+bool tabletVisto = false;            // un tablet si è collegato almeno una volta
 
 // ---------------------------------------------------------------- SHA-1 + base64 (solo per l'handshake)
 static uint32_t ruota(uint32_t x, int n) { return (x << n) | (x >> (32 - n)); }
@@ -197,16 +198,20 @@ void wsLoop(void (*ricevi)(String)) {
     }
   }
 
-  // nuovo tablet in arrivo (si controlla ogni 100 ms: ogni domanda al modulo Wi-Fi costa tempo)
+  // nuovo tablet in arrivo (si controlla ogni 100 ms: ogni domanda al modulo Wi-Fi costa tempo).
+  // available() e non accept(): con il firmware Wi-Fi più vecchio della R4 accept() non esiste
+  // e resta bloccata 10 s a ogni chiamata. available() restituisce anche il tablet già collegato
+  // quando manda qualcosa: quello si salta.
   if (ora - tControlloClient > 100) {
     tControlloClient = ora;
-    WiFiClient nuovo = serverWs.accept();
-    if (nuovo) {
+    WiFiClient nuovo = serverWs.available();
+    if (nuovo && !(tabletPronto && nuovo == tablet)) {
       if (stringiMano(nuovo)) {
         if (tabletPronto) tablet.stop();                    // il nuovo prende il posto del vecchio
         tablet = nuovo;
         tabletPronto = true;
         tabletUltimo = millis();
+        tabletVisto = true;
         Serial.println("# wifi: tablet collegato");
         wsInvia("# O2RIGIN pronto");
       } else {
