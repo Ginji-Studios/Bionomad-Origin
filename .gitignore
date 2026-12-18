@@ -60,3 +60,6 @@ Build/
 Builds/
 Logs/
 UserSettings/
+
+# Arduino: password del Wi-Fi
+arduino/**/arduino_secrets.h

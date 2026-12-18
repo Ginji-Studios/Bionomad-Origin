@@ -1,5 +1,8 @@
 // O2RIGIN - prototipo con i pezzi del kit (Arduino UNO R4 WiFi)
-// Parla lo stesso protocollo che il gioco legge in src/input/PlantSensors.js (Web Serial, 9600 baud).
+// Parla lo stesso protocollo che il gioco legge in src/input/PlantSensors.js, su due strade insieme:
+//   - Wi-Fi (tablet): server WebSocket sulla porta 81, vedi websocket.h e arduino_secrets.h
+//   - cavo USB (PC): Web Serial, 9600 baud
+// All'avvio la matrice di LED fa scorrere l'indirizzo da scrivere nel gioco (es. 192.168.1.23).
 //
 // Verso il gioco:
 //   START                      tasto avvio premuto e lasciato: conferma
@@ -29,6 +32,7 @@
 
 #include "Arduino_CapacitiveTouch.h"
 #include "Arduino_LED_Matrix.h"
+#include "websocket.h"
 
 ArduinoLEDMatrix matrice;
 // logo b+ (12 x 8): "b" a sinistra, "+" in apice come in biodom+
@@ -53,17 +57,41 @@ const char* LETTERE[][8] = {
   {"00000","00000","00000","11110","10101","10101","10101","10101"}, // m
   {"010","111","010","000","000","000","000","000"}                 // + (in apice, come nel logo)
 };
-const int MAX_COL = 60;
+const char* SIMBOLI = "biodom+";
+// cifre e punto per l'indirizzo Wi-Fi (alte 5, in basso come le minuscole)
+const char* CIFRE[][8] = {
+  {"000","000","000","111","101","101","101","111"},   // 0
+  {"000","000","000","010","110","010","010","111"},   // 1
+  {"000","000","000","111","001","111","100","111"},   // 2
+  {"000","000","000","111","001","111","001","111"},   // 3
+  {"000","000","000","101","101","111","001","001"},   // 4
+  {"000","000","000","111","100","111","001","111"},   // 5
+  {"000","000","000","111","100","111","101","111"},   // 6
+  {"000","000","000","111","001","010","010","010"},   // 7
+  {"000","000","000","111","101","111","101","111"},   // 8
+  {"000","000","000","111","101","111","001","111"},   // 9
+  {"0","0","0","0","0","0","0","1"}                    // .
+};
+const int MAX_COL = 90;
 uint8_t nastro[8][MAX_COL];   // tutte le colonne della scritta, con spazi prima e dopo
 uint8_t schermo[8][12];
 
-void scriviBiodom() {
+// fa scorrere una scritta (lettere di "biodom+", cifre e punto) da destra a sinistra
+void scorri(const String& testo) {
   int n = 12;                                  // parte fuori schermo, da destra
   memset(nastro, 0, sizeof(nastro));
-  for (int l = 0; l < 7; l++) {
-    int w = strlen(LETTERE[l][0]);
+  for (unsigned int k = 0; k < testo.length(); k++) {
+    char ch = testo[k];
+    const char** g = nullptr;
+    const char* p = strchr(SIMBOLI, ch);
+    if (ch >= '0' && ch <= '9') g = CIFRE[ch - '0'];
+    else if (ch == '.') g = CIFRE[10];
+    else if (p) g = LETTERE[p - SIMBOLI];
+    if (!g) { n += 3; continue; }              // carattere sconosciuto: spazio
+    int w = strlen(g[0]);
+    if (n + w + 13 > MAX_COL) break;
     for (int c = 0; c < w; c++)
-      for (int r = 0; r < 8; r++) nastro[r][n + c] = LETTERE[l][r][c] == '1';
+      for (int r = 0; r < 8; r++) nastro[r][n + c] = g[r][c] == '1';
     n += w + 1;                                // una colonna vuota tra le lettere
   }
   n += 12;                                     // esce tutta a sinistra
@@ -130,11 +158,14 @@ bool aggiornaManopole() {
   return mossa;
 }
 
+// una riga verso il gioco: sul cavo USB e al tablet collegato in Wi-Fi
+void invia(const String& riga) {
+  Serial.println(riga);
+  wsInvia(riga);
+}
+
 void inviaStato() {
-  Serial.print("IR:"); Serial.print(irr);
-  Serial.print(",AR:"); Serial.print(aria);
-  Serial.print(",TK:"); Serial.print(tk);
-  Serial.print(",LK:"); Serial.println(lk);
+  invia("IR:" + String(irr) + ",AR:" + String(aria) + ",TK:" + String(tk) + ",LK:" + String(lk));
   ultimoInvio = millis();
 }
 
@@ -177,19 +208,22 @@ void setup() {
   pinMode(L_ARIA, OUTPUT);
   luci(false, false, false);
   matrice.begin();
-  scriviBiodom();                    // "biodom+" scorre una volta...
+  scorri("biodom+");                 // "biodom+" scorre una volta...
+  matrice.renderBitmap(logo, 8, 12);
+  avviaWifi();                       // ...poi l'indirizzo da scrivere nel gioco sul tablet...
+  if (WiFi.status() != WL_NO_MODULE) scorri(indirizzo());
   matrice.renderBitmap(logo, 8, 12); // ...poi resta fisso il logo b+
-  if (!foglia.begin()) Serial.println("# foglia: pin non supportato");
+  if (!foglia.begin()) invia("# foglia: pin non supportato");
   foglia.setThreshold(SOGLIA);
-  Serial.println("# O2RIGIN pronto");
+  invia("# O2RIGIN pronto");
 }
 
 void loop() {
   // tasto avvio: breve = START (conferma), tenuto = PAUSA
   bool a = digitalRead(P_AVVIO) == LOW;
   if (a && !avvioPrima) { tPremuto = millis(); pausaInviata = false; }
-  if (a && !pausaInviata && millis() - tPremuto >= TIENI_MS) { Serial.println("PAUSA"); pausaInviata = true; }
-  if (!a && avvioPrima && !pausaInviata) Serial.println("START");
+  if (a && !pausaInviata && millis() - tPremuto >= TIENI_MS) { invia("PAUSA"); pausaInviata = true; }
+  if (!a && avvioPrima && !pausaInviata) invia("START");
   avvioPrima = a;
 
   // irrigazione e aria: una riga quando cambiano (e comunque ogni 250 ms)
@@ -203,10 +237,12 @@ void loop() {
 
   // foglia: DESTRA quando la tocchi, STOP quando la lasci
   bool f = foglia.isTouched();
-  if (f != fogliaPrima) Serial.println(f ? "DESTRA" : "STOP");
+  if (f != fogliaPrima) invia(f ? "DESTRA" : "STOP");
   fogliaPrima = f;
 
-  // comandi dal gioco
+  // comandi dal gioco: dal tablet (Wi-Fi)...
+  wsLoop(comando);
+  // ...e dal PC (cavo USB)
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == '\n') { comando(rx); rx = ""; }
