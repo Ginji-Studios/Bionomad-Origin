@@ -131,7 +131,8 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("pointerdown", () => unlockAudio());
 // sul tablet: tocco con tre dita = pausa per il team
 window.addEventListener("touchstart", (e) => {
-  if (e.touches.length === 3) PauseScene.toggle(game);
+  // con la pianta collegata il touch è spento: niente pausa con le dita (si usa START tenuto premuto)
+  if (e.touches.length === 3 && !PlantSensors.state.connected) PauseScene.toggle(game);
 });
 
 // pulsante START (PLAY) del BIONOMAD
