@@ -67,7 +67,7 @@ export class EndScene extends Phaser.Scene {
       this.add.text(x, y, str, { fontFamily: o.mono ? MONO : FONT, fontSize: `${size}px`, fontStyle: o.bold === false ? "normal" : "bold", color, resolution: 2 }).setOrigin(o.ox ?? 0, o.oy ?? 0.5);
 
     text(X + 44, Y + 44, `${NAME[origin.id] ?? origin.city} · FINE GIORNATA`, 13, "#FF6B5A", { mono: true });
-    text(X + 44, Y + 86, win ? "Giornata conclusa" : "Ossigeno esaurito", 40, "#E9EA9F");
+    text(X + 44, Y + 86, win ? "Giornata conclusa" : "Task fallita", 40, "#E9EA9F");
     // il verdetto sulla bravura del giocatore
     this.add.text(X + 44, Y + 114, ready ? "Sei pronto ad adoperare dispositivi BIONOMAD!" : "Riprova la simulazione per acquisire esperienza.", { fontFamily: FONT, fontSize: "21px", color: "#EEEBDF", wordWrap: { width: W - 88 }, lineSpacing: 4, resolution: 2 }).setOrigin(0, 0);
 
@@ -85,26 +85,13 @@ export class EndScene extends Phaser.Scene {
     // numeri della giornata
     const done = vd.ok;
     const total = vd.total;
-    const o2 = win ? run?.oxygen ?? 0 : 0;
     const stat = (sx, label, value) => {
       text(sx, Y + 244, label, 12, "#7B969A", { mono: true });
       text(sx, Y + 278, value, 32, "#EEEBDF");
     };
     stat(X + 44, "CURE RIUSCITE", `${done}/${total}`);
-    stat(X + 220, "OSSIGENO FINALE", `${Math.round(o2 * 100)}%`);
-    stat(X + 430, "DIFFICOLTÀ", origin.difficulty ?? "");
-    // barra dell'ossigeno che si riempie
-    const bx = X + 44, by = Y + 322, bw = W - 88;
-    g.fillStyle(T.night, 1);
-    g.fillRect(bx, by, bw, 12);
-    g.lineStyle(2, T.lime, 0.8);
-    g.strokeRect(bx, by, bw, 12);
-    const fill = this.add.graphics();
-    const prog = { p: 0 };
-    this.tweens.add({
-      targets: prog, p: o2, duration: 900, delay: 350, ease: "Cubic.easeOut",
-      onUpdate: () => { fill.clear(); fill.fillStyle(o2 < 0.3 ? T.coral : T.lime, 1); fill.fillRect(bx + 2, by + 2, Math.max(0, (bw - 4) * prog.p), 8); }
-    });
+    // niente ossigeno: contano solo le cure (una task fallita chiude la partita)
+    stat(X + 260, "DIFFICOLTÀ", origin.difficulty ?? "");
 
     // pulsanti: blocco lime con ombra corallo (come il menu) e contorno lime
     const btn = (x, w, label, primary, cb) => {

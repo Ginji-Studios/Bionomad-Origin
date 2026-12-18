@@ -170,7 +170,7 @@ export class OutroScene extends Phaser.Scene {
       this.st.viewTo(null);
       this.walker.frozen = false;
       this.phase = "sofa";
-      this.caption(`OSSIGENO A FINE GIORNATA · ${Math.round(this.o2 * 100)}%`);
+      this.caption("GIORNATA CONCLUSA");
     });
   }
 

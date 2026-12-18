@@ -404,6 +404,8 @@ function softBar(g, x, y, w, k, alpha = 1) {
 
 // tempo per intervenire, se il passo non lo dice (ms)
 const TASK_MS = { light: 12000, temp: 20000, water: 10000, air: 10000 };
+// tutte le task durano il 40% in più: c'è il tempo di leggere e capire (una task fallita = game over)
+const TIME_SCALE = 1.4;
 const GOAL_NAME = { light: "MANOPOLA LUCE", temp: "MANOPOLA TEMP", water: "TASTO ACQUA", air: "TASTO ARIA" };
 // colore della task (solo palette del brand): la scheda, l'icona e l'alone del comando da usare
 const GOAL_COL = { light: 0x7d909f, temp: 0x4e6878, water: 0x587284, air: 0x8fb3c4 };
@@ -479,7 +481,7 @@ export class BioPanel {
     // quick time event dei pulsanti: si conta da qui quante volte vengono premuti
     this.presses0 = { irr: Bionomad.pulse.irrPresses, air: Bionomad.pulse.airPresses };
     // timer per TUTTE le task ("intervieni prima che sia troppo tardi")
-    this.qte = step.qteMs ?? step.timeoutMs ?? TASK_MS[goal] ?? 12000;
+    this.qte = Math.round((step.qteMs ?? step.timeoutMs ?? TASK_MS[goal] ?? 12000) * TIME_SCALE);
     // con la via 3D sotto (strada, interni): niente zaino a tutto schermo, si vede il personaggio
     // che usa il BIONOMAD e la scheda in alto
     if (scene.st) {

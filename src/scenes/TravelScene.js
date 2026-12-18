@@ -15,7 +15,7 @@ import { controls, fadeIn, goTo, toast, VIEW } from "../ui/hud.js";
 import { eventCue, headAt } from "../ui/eventCue.js";
 import { Hero25 } from "../entities/Hero25.js";
 import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
-import { actChip, airBox, cityChip, goalChip, placePill } from "../ui/hud25.js";
+import { actChip, cityChip, goalChip, placePill } from "../ui/hud25.js";
 
 const FEET = 764;
 const NAME25 = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
@@ -83,7 +83,8 @@ export class TravelScene extends Phaser.Scene {
     // HUD nello stile del prototipo (carta, china, ombra azzurra)
     cityChip(this, NAME25[this.origin.id] ?? "MILANO");
     this.place = placePill(this);
-    this.o2 = airBox(this, this.origin.pm25);
+    // niente barra dell'ossigeno: si perde solo sbagliando una task
+    this.o2 = { set() {} };
     this.chip = { update() {} };
     this.tasks = goalChip(this);
     this.act = actChip(this);
@@ -160,10 +161,20 @@ export class TravelScene extends Phaser.Scene {
       this.oxygen = Math.min(1, this.oxygen + 0.1);
       this.player.o2Pop(1);
     } else {
-      Sfx.negligence();
-      this.oxygen = Math.max(0, this.oxygen - 0.12);
-      this.player.o2Pop(-1);
+      // una task fallita = partita persa
+      this.gameOver();
     }
+  }
+
+  gameOver() {
+    if (this.done) return;
+    this.done = true;
+    this.mode = "busy";
+    failRun(this.registry);
+    Sfx.gameOver();
+    toast(this, "TASK FALLITA", { duration: 3000 });
+    this.st.faint();
+    this.player.faint(() => this.time.delayedCall(900, () => goTo(this, "EndScene", { result: "lose" })));
   }
 
   update(time, delta) {
@@ -203,10 +214,7 @@ export class TravelScene extends Phaser.Scene {
     this.player.update(input.dir, delta);
     if (this.mode === "bio") {
       const r = this.bio.update(delta);
-      if (r.negligence === "flood") {
-        Sfx.negligence();
-        this.oxygen = Math.max(0, this.oxygen - 0.1);
-      }
+      if (r.negligence === "flood") Sfx.negligence();
       if (r.done) this.closeTask(true);
       else if (r.failed) this.closeTask(false);
     }
@@ -217,16 +225,7 @@ export class TravelScene extends Phaser.Scene {
         this.travelTask();
       }
     }
-    const drain = (this.origin.travelDrainSeconds ?? 300) * 1000;
-    this.oxygen = Math.max(0, this.oxygen - (delta * Bionomad.stress()) / drain);
-    this.o2.set(this.oxygen, time);
-    // livello di ossigeno al dispositivo (buzzer quando è basso), solo quando cambia
-    const o = Math.round(this.oxygen * 100);
-    PlantSensors.oxygen(o);
-    if (o !== this.lastO2) {
-      this.lastO2 = o;
-      PlantSensors.send(`O:${o}`);
-    }
+    // niente più ossigeno che cala: il buzzer suona solo nell'emergenza
     const nearGoal = Math.abs(this.player.x - this.goalX) < 90;
     this.mark.setActive(nearGoal);
     this.pad.highlight(nearGoal);
@@ -239,16 +238,6 @@ export class TravelScene extends Phaser.Scene {
     const pl = this.st.placeAt(m);
     if (pl) this.place.show(pl.name);
 
-    if (this.oxygen <= 0) {
-      this.done = true;
-      failRun(this.registry);
-      PlantSensors.send("L"); // buzzer: partita persa
-      Sfx.gameOver();
-      toast(this, "OSSIGENO ESAURITO", { duration: 3000 });
-      this.st.faint();
-      this.player.faint(() => this.time.delayedCall(900, () => goTo(this, "EndScene", { result: "lose" })));
-      return;
-    }
     if (this.mode === "play" && (this.back ? this.player.x <= this.goalX + 20 : this.player.x >= this.goalX - 20)) {
       this.done = true;
       this.run.oxygen = this.oxygen;

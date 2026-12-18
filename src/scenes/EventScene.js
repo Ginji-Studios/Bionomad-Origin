@@ -12,7 +12,7 @@ import { eventCue, headAt } from "../ui/eventCue.js";
 import { alertCue, C, controls, fadeIn, goTo, HEX, toast, txt, VIEW, BRAND } from "../ui/hud.js";
 import { softPanel } from "../ui/hud.js";
 import { getStreet3D, mount3D, LOC_X, PX_PER_M } from "../world/street3d.js";
-import { airBox, cityChip, goalChip } from "../ui/hud25.js";
+import { cityChip, goalChip } from "../ui/hud25.js";
 
 const OUTDOOR = new Set(["busstop", "foodtruck", "street"]);
 const NAME25 = { reykjavik: "REYKJAVÍK", milano: "MILANO", delhi: "NEW DELHI" };
@@ -114,7 +114,8 @@ export class EventScene extends Phaser.Scene {
 
     // interfaccia pulita: luogo + task in alto a sinistra, respiro in alto al centro
     cityChip(this, NAME25[this.origin.id] ?? "MILANO");
-    this.o2 = airBox(this, this.origin.pm25);
+    // niente barra dell'ossigeno: si perde solo sbagliando una task
+    this.o2 = { set() {} };
     this.chip = { update() {} };
     const goal = goalChip(this);
     this.tasks = {
@@ -352,6 +353,12 @@ export class EventScene extends Phaser.Scene {
 
   finishBio(success) {
     this.bio.close();
+    // una task fallita (anche una cura dell'emergenza) = partita persa
+    if (!success) {
+      recordTask(this.registry, false);
+      this.fail();
+      return;
+    }
     recordTask(this.registry, success);
     this.run = getRun(this.registry);
     this.pad.setVisible(true);
@@ -568,9 +575,9 @@ export class EventScene extends Phaser.Scene {
     this.mark.c.setVisible(false);
     this.pad.setVisible(false);
     failRun(this.registry);
-    PlantSensors.send("L"); // buzzer: partita persa
+    PlantSensors.send("E0"); // il buzzer suona solo durante l'emergenza: qui si spegne
     Sfx.gameOver();
-    toast(this, "OSSIGENO ESAURITO", { duration: 3000 });
+    toast(this, "TASK FALLITA", { duration: 3000 });
     this.st.faint();
     this.player.faint(() => this.time.delayedCall(900, () => goTo(this, "EndScene", { result: "lose" })));
   }
@@ -621,17 +628,7 @@ export class EventScene extends Phaser.Scene {
       if (step.type === "emergency") this.updateEmergency(delta);
     }
 
-    // mentre è aperta la schermata di evento fallito l'ossigeno non scende
-    if (this.mode !== "failed") this.addOxygen(-(delta * Bionomad.stress()) / (this.origin.drainSeconds * 1000), true);
-    this.o2.set(this.oxygen, time);
-    // livello di ossigeno al LED RGB del dispositivo (solo quando cambia)
-    const o = Math.round(this.oxygen * 100);
-    PlantSensors.oxygen(o);
-    if (o !== this.lastO2) {
-      this.lastO2 = o;
-      PlantSensors.send(`O:${o}`);
-    }
-    if (this.oxygen <= 0) this.fail();
+    // niente più ossigeno che cala: si perde solo sbagliando una task
   }
 
   updateEmergency(delta) {

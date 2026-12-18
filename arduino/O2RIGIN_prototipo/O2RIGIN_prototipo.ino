@@ -27,7 +27,7 @@
 // Sulla matrice di LED della scheda all'avvio scorre "biodom+", poi resta fisso il logo b+.
 //
 // Collegamenti: avvio D2, irrigazione D6, aria D5 (altro piedino a GND)
-//               luci dei tasti: avvio D3, irrigazione D6, aria D5 (− della luce a GND)
+//               luci dei tasti (LED integrato): + avvio D3, + irrigazione D7, + aria D9 (− della luce a GND)
 //               manopola temperatura A0, manopola luce A1 (filo centrale; esterni a 5V e GND)
 //               buzzer D8, foglia D0
 
@@ -260,9 +260,12 @@ void loop() {
   if (!a && avvioPrima && !pausaInviata) invia("START");
   avvioPrima = a;
 
-  // irrigazione e aria: una riga quando cambiano (e comunque ogni 250 ms)
-  int i = digitalRead(P_IRR) == LOW ? 1 : 0;
-  int r = digitalRead(P_ARIA) == LOW ? 1 : 0;
+  // irrigazione e aria: una riga quando cambiano (e comunque ogni 250 ms).
+  // Un tasto conta solo quando la sua luce è accesa, cioè quando il gioco lo chiede (task
+  // dell'acqua / dell'aria): premuto in qualsiasi altro momento non fa niente.
+  // (Non si "toglie corrente" al tasto: un pin lasciato in INPUT senza pull-up leggerebbe valori a caso.)
+  int i = (luceI && digitalRead(P_IRR) == LOW) ? 1 : 0;
+  int r = (luceA && digitalRead(P_ARIA) == LOW) ? 1 : 0;
   bool cambio = (i != irr) || (r != aria);
   irr = i; aria = r;
   // manopole: una riga appena si muovono
