@@ -443,7 +443,7 @@ export const PlantSensors = {
   // PC con Chrome/Edge: cavo USB. Tablet (niente Web Serial): Wi-Fi, chiede l'indirizzo dell'Arduino.
   async connect() {
     if (!this.supported) {
-      const host = window.prompt("Codice della pianta (le 6 cifre che scorrono sulla matrice dell'Arduino all'avvio)", this.wifiHost ?? "");
+      const host = window.prompt("Codice della pianta (le 6 cifre che scorrono sulla matrice dell'Arduino all'avvio)", isCode(this.wifiHost ?? "") ? this.wifiHost : "");
       if (host === null) throw new Error("Collegamento annullato");
       return this.connectWifi(host);
     }
