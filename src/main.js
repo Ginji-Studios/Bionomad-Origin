@@ -83,7 +83,15 @@ window.addEventListener("touchend", goFullscreen);
 PlantSensors.autoConnect();
 // avviso in qualsiasi schermata quando la pianta si collega o si scollega (cavo o Wi-Fi)
 let plantWas = false;
+// tablet (schermo touch, senza mouse): con la pianta collegata il touch sul gioco è spento,
+// si gioca solo con la pianta e i tasti. Il tocco serve ancora solo per lo schermo intero.
+const touchOnly = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+function touchLock(on) {
+  if (!touchOnly || !game.canvas) return;
+  game.canvas.style.pointerEvents = on ? "none" : "";
+}
 PlantSensors.onChange((on) => {
+  touchLock(on);
   if (on === plantWas) return;
   plantWas = on;
   const scenes = game.scene.getScenes(true);

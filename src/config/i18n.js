@@ -13,6 +13,7 @@ const EN = {
   "Each breath is a choice": "Each breath is a choice",
   "PREMI START O TOCCA UNA FOGLIA": "PRESS START OR TOUCH A LEAF",
   "Pianta collegata": "Plant connected",
+  "Pianta collegata ✓": "Plant connected ✓",
   "Pianta scollegata": "Plant disconnected",
   "Collegamento non riuscito": "Connection failed",
   "PIANTA COLLEGATA ✓": "PLANT CONNECTED ✓",
