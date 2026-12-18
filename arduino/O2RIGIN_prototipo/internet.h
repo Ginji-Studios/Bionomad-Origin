@@ -20,6 +20,11 @@
 #define SERVER_MQTT "broker.hivemq.com"   // server pubblico gratuito: deve essere lo stesso del gioco
 #endif
 const int PORTA_MQTT = 8883;              // MQTT cifrato (TLS)
+#ifndef CODICE_PIANTA
+// codice fisso, uguale a PLANT_CODE in src/input/PlantSensors.js: così il gioco si collega da solo,
+// senza scrivere niente. Se lo cambi qui, cambialo anche lì.
+#define CODICE_PIANTA "730418"
+#endif
 
 WiFiSSLClient connessioneSicura;
 MqttClient mqtt(connessioneSicura);

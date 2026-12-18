@@ -22,6 +22,9 @@ const HOST_KEY = "bionomad.pianta.host";
 // server MQTT pubblico: deve essere lo stesso di SERVER_MQTT nello sketch (internet.h)
 const MQTT_URL = "wss://broker.hivemq.com:8884/mqtt";
 const MQTT_LIB = "https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.esm.js";
+// codice della pianta della mostra, uguale a CODICE_PIANTA nello sketch (internet.h):
+// aprendo il sito il gioco si collega da solo a questa pianta, senza scrivere niente
+const PLANT_CODE = "730418";
 
 export const VIAL_COLORS = {
   1: { name: "VERDE", color: 0x5c9a6b },
@@ -251,9 +254,11 @@ function socketUrl(host) {
 
 function savedHost() {
   try {
-    return localStorage.getItem(HOST_KEY) || null;
+    // un vecchio indirizzo IP salvato non vale più: su iPad non funziona, si usa il codice
+    const saved = localStorage.getItem(HOST_KEY);
+    return saved && isCode(saved) ? saved : PLANT_CODE;
   } catch {
-    return null;
+    return PLANT_CODE;
   }
 }
 
@@ -323,7 +328,9 @@ function openSocket(host) {
 }
 
 // 6 cifre = codice della pianta (via internet); altrimenti è l'indirizzo dell'Arduino (rete locale)
-const isCode = (host) => /^\d{4,8}$/.test(String(host).trim());
+function isCode(host) {
+  return /^\d{4,8}$/.test(String(host).trim());
+}
 const openRemote = (host) => (isCode(host) ? openMqtt(String(host).trim()) : openSocket(host));
 
 // via internet: ci si collega al server MQTT, si saluta la pianta e si aspetta che risponda (entro 8 s)
